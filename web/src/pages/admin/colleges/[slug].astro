@@ -60,6 +60,38 @@ try {
   error = err instanceof ApiError ? err.message : 'This college is unavailable.';
 }
 
+interface Places {
+  states: string[];
+  cities: Record<string, string[]>;
+  streams: string[];
+}
+let places: Places = { states: [], cities: {}, streams: [] };
+if (college) {
+  try {
+    places = await adminFetch<Places>(token, '/api/admin/places');
+  } catch {
+    places = { states: [], cities: {}, streams: [] };
+  }
+}
+
+function listed(options: string[], current: string) {
+  if (!current) return options;
+  if (options.some((item) => item.toLowerCase() === current.toLowerCase())) return options;
+  return [current, ...options];
+}
+
+function chosen(options: string[], current: string) {
+  return options.find((item) => item.toLowerCase() === current.toLowerCase()) || current;
+}
+
+const stateOptions = listed(places.states, college?.state || '');
+const stateValue = chosen(stateOptions, college?.state || '');
+const cityOptions = listed(places.cities[stateValue] || [], college?.city || '');
+const cityValue = chosen(cityOptions, college?.city || '');
+const streamOptions = listed(places.streams, college?.category || '');
+const streamValue = chosen(streamOptions, college?.category || '');
+const placeCities = JSON.stringify(places.cities).replaceAll('<', '\\u003c');
+
 function postedCollege(form: FormData, current: CollegeForm) {
   const body: CollegeForm = { ...current, active: form.get('active') === 'on' };
   const posted = body as unknown as Record<string, string | boolean>;
@@ -177,7 +209,7 @@ const rich: Array<{ key: keyof CollegeForm; label: string; placeholder: string }
 
 const saved = Astro.url.searchParams.get('saved') === '1';
 const notice = Astro.url.searchParams.get('notice') || '';
-const groups: Array<{ id: string; title: string; note: string; kind?: 'photos' | 'content'; fields: Array<{ key: keyof CollegeForm; label: string; area?: boolean; rows?: number; hint?: string }> }> = [
+const groups: Array<{ id: string; title: string; note: string; kind?: 'photos' | 'content'; fields: Array<{ key: keyof CollegeForm; label: string; area?: boolean; rows?: number; hint?: string; control?: 'state' | 'city' | 'stream' }> }> = [
   {
     id: 'record',
     title: 'Record',
@@ -192,12 +224,12 @@ const groups: Array<{ id: string; title: string; note: string; kind?: 'photos' |
   {
     id: 'place',
     title: 'Place and type',
-    note: 'These drive the public filters.',
+    note: 'State, city, and stream are the public filters. Saving this college updates those filters.',
     fields: [
-      { key: 'city', label: 'City' },
-      { key: 'state', label: 'State' },
+      { key: 'state', label: 'State', control: 'state' },
+      { key: 'city', label: 'City', control: 'city' },
+      { key: 'category', label: 'Stream', control: 'stream' },
       { key: 'type', label: 'Ownership' },
-      { key: 'category', label: 'Stream' },
       { key: 'established', label: 'Established year' },
       { key: 'rating', label: 'Rating' },
       { key: 'reviews', label: 'Reviews' },
@@ -230,7 +262,7 @@ const groups: Array<{ id: string; title: string; note: string; kind?: 'photos' |
   {
     id: 'engineering',
     title: 'Engineering facts',
-    note: 'NIRF and fee range from the engineering record. Empty stays empty.',
+    note: 'NIRF rank and fee range show on the college page. They are not list filters. Empty stays empty.',
     fields: [
       { key: 'nirfRank', label: 'NIRF rank' },
       { key: 'feeRange', label: 'Fee range' },
@@ -359,7 +391,22 @@ const groups: Array<{ id: string; title: string; note: string; kind?: 'photos' |
                 {group.fields.map((field) => (
                   <label class:list={['block min-w-0 text-sm font-medium', field.area && 'sm:col-span-2']}>
                     {field.label}
-                    {field.area ? (
+                    {field.control === 'state' ? (
+                      <select id="college-state" name="state" class:list={['mt-1', fieldClass]}>
+                        <option value="">Select a state</option>
+                        {stateOptions.map((name) => <option value={name} selected={name === stateValue}>{name}</option>)}
+                      </select>
+                    ) : field.control === 'city' ? (
+                      <select id="college-city" name="city" class:list={['mt-1', fieldClass]}>
+                        <option value="">Select a city</option>
+                        {cityOptions.map((name) => <option value={name} selected={name === cityValue}>{name}</option>)}
+                      </select>
+                    ) : field.control === 'stream' ? (
+                      <select name="category" class:list={['mt-1', fieldClass]}>
+                        <option value="">Select a stream</option>
+                        {streamOptions.map((name) => <option value={name} selected={name === streamValue}>{name}</option>)}
+                      </select>
+                    ) : field.area ? (
                       <textarea name={field.key} rows={field.rows || 6} class:list={['mt-1', areaClass]}>{college[field.key]}</textarea>
                     ) : (
                       <input name={field.key} value={String(college[field.key] ?? '')} class:list={['mt-1', fieldClass]} />
@@ -374,7 +421,35 @@ const groups: Array<{ id: string; title: string; note: string; kind?: 'photos' |
         <div class="sticky bottom-3 flex justify-end">
           <button type="submit" class="h-11 rounded-xl bg-orange-500 px-5 text-sm font-semibold text-white shadow-lg">Save college</button>
         </div>
+        <script id="place-cities" type="application/json" set:html={placeCities} />
       </form>
+      <script is:inline>
+        const state = document.querySelector('#college-state');
+        const city = document.querySelector('#college-city');
+        const source = document.querySelector('#place-cities');
+        if (state instanceof HTMLSelectElement && city instanceof HTMLSelectElement && source) {
+          const map = JSON.parse(source.textContent || '{}');
+          function namesFor(name) {
+            if (Array.isArray(map[name])) return map[name];
+            const key = Object.keys(map).find((item) => item.toLowerCase() === name.toLowerCase());
+            return key ? map[key] : [];
+          }
+          function fill(keep) {
+            const names = namesFor(state.value);
+            const options = names.slice();
+            if (keep && !options.some((item) => item.toLowerCase() === keep.toLowerCase())) options.unshift(keep);
+            city.replaceChildren(new Option('Select a city', ''));
+            for (const name of options) city.add(new Option(name, name));
+            const match = options.find((item) => item.toLowerCase() === (keep || '').toLowerCase());
+            city.value = match || '';
+          }
+          state.addEventListener('change', () => {
+            const names = namesFor(state.value);
+            const keep = names.some((item) => item.toLowerCase() === city.value.toLowerCase()) ? city.value : '';
+            fill(keep);
+          });
+        }
+      </script>
     )
   }
 </Admin>

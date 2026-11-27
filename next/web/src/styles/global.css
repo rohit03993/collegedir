@@ -1,0 +1,204 @@
+@import "tailwindcss";
+
+html,
+body {
+  overflow-x: clip;
+}
+
+input,
+select,
+textarea,
+button {
+  max-width: 100%;
+}
+
+body {
+  margin: 0;
+  background: #f8fafc;
+  color: #111827;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+.menu-icon,
+.menu-icon::before,
+.menu-icon::after {
+  display: block;
+  width: 1.15rem;
+  height: 2px;
+  border-radius: 999px;
+  background: currentColor;
+  content: "";
+}
+
+.menu-icon {
+  position: relative;
+}
+
+.menu-icon::before,
+.menu-icon::after {
+  position: absolute;
+  left: 0;
+}
+
+.menu-icon::before {
+  top: -6px;
+}
+
+.menu-icon::after {
+  top: 6px;
+}
+
+#site-menu:checked ~ .mobile-menu {
+  display: block;
+}
+
+#site-menu:checked ~ div .menu-icon {
+  background: transparent;
+}
+
+#site-menu:checked ~ div .menu-icon::before {
+  top: 0;
+  transform: rotate(45deg);
+}
+
+#site-menu:checked ~ div .menu-icon::after {
+  top: 0;
+  transform: rotate(-45deg);
+}
+
+.page-grid > #filter-open {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+#filter-panel,
+.filter-backdrop,
+.filter-sheet-bar {
+  display: none;
+}
+
+.filter-launcher {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  bottom: 1.25rem;
+  margin: 0;
+  transform: translateX(-50%);
+}
+
+#filter-open:checked ~ .filter-launcher {
+  display: none;
+}
+
+#filter-open:checked ~ #filter-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  margin: 0;
+  max-height: none;
+  overflow: hidden;
+  background: rgba(15, 23, 42, 0.45);
+}
+
+#filter-open:checked ~ #filter-panel .filter-backdrop {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+#filter-open:checked ~ #filter-panel .filter-sheet {
+  position: relative;
+  z-index: 1;
+  max-height: 86vh;
+  overflow: auto;
+  border-radius: 1.25rem 1.25rem 0 0;
+  background: #fff;
+  padding: 0.35rem 0.75rem 1rem;
+}
+
+#filter-open:checked ~ #filter-panel .filter-sheet-bar {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 0.65rem 0 0.35rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.control {
+  width: 100%;
+  border-radius: 0.9rem;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  padding: 0.7rem 0.85rem;
+  font-weight: 500;
+}
+
+.btn {
+  border-radius: 999px;
+  background: #f97316;
+  color: white;
+  font-weight: 600;
+}
+
+.prose :where(h2, h3, h4) {
+  margin-top: 1rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.prose :where(p, ul, ol) {
+  margin-top: 0.55rem;
+  line-height: 1.65;
+  color: #334155;
+}
+
+.prose :where(ul, ol) {
+  padding-left: 1.2rem;
+}
+
+@media (min-width: 1024px) {
+  .page-grid {
+    display: grid;
+    grid-template-columns: 16rem minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  .page-grid > #filter-open,
+  .filter-launcher,
+  .filter-backdrop,
+  .filter-sheet-bar {
+    display: none !important;
+  }
+
+  #filter-panel {
+    display: block !important;
+    position: sticky;
+    top: 4.75rem;
+    max-height: calc(100vh - 6rem);
+    overflow: auto;
+    background: transparent;
+  }
+
+  .filter-sheet {
+    max-height: none;
+    overflow: visible;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
+  }
+}

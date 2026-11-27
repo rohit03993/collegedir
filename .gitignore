@@ -11,6 +11,10 @@ college-for-me/data/
 *.xlsx
 web/uploads/
 web/node_modules/
+next/web/node_modules/
+next/web/dist/
+next/web/.astro/
+next/storage/
 typesense-data/
 web/dist/
 web/.astro/

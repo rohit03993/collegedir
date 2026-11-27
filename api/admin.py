@@ -9,6 +9,7 @@ from psycopg.types.json import Jsonb
 from api.auth import check_password, expiry, hash_password, new_token
 from api.db import connect
 from api.format import clean
+from api.places import load_places, resolve_place, resolve_stream
 
 router = APIRouter(prefix="/api/admin")
 PAGE_SIZE = 20
@@ -420,6 +421,12 @@ def summary(staff=Depends(current_staff), db=Depends(connection)):
     return payload
 
 
+@router.get("/places")
+def places(staff=Depends(current_staff), db=Depends(connection)):
+    del staff
+    return load_places(db)
+
+
 @router.get("/colleges")
 def colleges(
     q: str = "",
@@ -549,6 +556,24 @@ def update_college(slug: str, body: dict, staff=Depends(current_staff), db=Depen
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     active = bool(body.get("active"))
+    with db.cursor() as cursor:
+        cursor.execute("SELECT state, city, category FROM colleges WHERE slug = %s", (slug,))
+        current = cursor.fetchone()
+    if current is None:
+        raise HTTPException(status_code=404, detail="College not found")
+    catalogue = load_places(db)
+    try:
+        state, city = resolve_place(
+            catalogue,
+            body.get("state"),
+            body.get("city"),
+            current["state"],
+            current["city"],
+        )
+        stream = resolve_stream(catalogue["streams"], body.get("category"), current["category"])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    body = {**body, "state": state, "city": city, "category": stream}
     lists = {}
     for key in ("approvals", "gallery", "tags"):
         items = _split(body.get(key))

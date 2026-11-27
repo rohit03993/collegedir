@@ -267,6 +267,29 @@ def card_from_doc(document):
     }
 
 
+def search_facet(field, text):
+    column = FIELDS.get(field)
+    if column is None:
+        raise ValueError("Unknown filter")
+    query = re.sub(r"[^\w\s.&'+-]", "", (text or "").strip(), flags=re.UNICODE)[:40].strip()
+    if len(query) < 2:
+        return []
+    params = {
+        "q": "*",
+        "query_by": "name",
+        "facet_by": column,
+        "max_facet_values": 20,
+        "per_page": 0,
+        "page": 1,
+        "facet_query": f"{column}:{query}",
+    }
+    try:
+        result = client().collections[COLLECTION].documents.search(params)
+    except (TypesenseClientError, OSError) as exc:
+        raise SearchUnavailable("Search index is not available. Start Typesense and run python db/index_search.py.") from exc
+    return facet_values(result)
+
+
 def facet_values(result):
     values = []
     for facet in result.get("facet_counts") or []:

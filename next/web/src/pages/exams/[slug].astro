@@ -1,0 +1,24 @@
+---
+import Base from "../../layouts/Base.astro";
+import { api } from "../../lib/api";
+const { slug } = Astro.params;
+let exam;
+try {
+  exam = await api(`/api/exams/${slug}`);
+} catch {
+  return new Response("Exam not found", { status: 404 });
+}
+---
+<Base title={`${exam.name} | Admission Setu`}>
+<main class="mx-auto max-w-6xl px-4 py-8">
+  <h1 class="text-3xl font-semibold">{exam.name}</h1>
+  {exam.exam_date && <p class="mt-2 text-stone-600">{exam.exam_date}</p>}
+  {exam.summary && <div class="prose mt-6 max-w-none" set:html={exam.summary} />}
+  {exam.description && <div class="prose mt-6 max-w-none" set:html={exam.description} />}
+  {exam.can_predict ? (
+    <a href="/predict" class="mt-6 inline-flex rounded-full bg-stone-900 px-4 py-2 text-white">Check a rank</a>
+  ) : (
+    <p class="mt-6 text-sm text-stone-500">This exam does not have an official 2026 rank file on this site.</p>
+  )}
+</main>
+</Base>

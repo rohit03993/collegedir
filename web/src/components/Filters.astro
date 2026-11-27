@@ -52,7 +52,7 @@ const activeCount = groups.reduce((sum, [key]) => sum + (selected[key] || []).le
       const visible = ordered.slice(0, Math.max(6, picked.length));
       const extra = ordered.slice(visible.length);
       return (
-        <details open data-group class="filter-group border-b border-slate-200 last:border-b-0">
+        <details open data-group data-facet={key} class="filter-group border-b border-slate-200 last:border-b-0">
           <summary class="flex cursor-pointer items-center py-3 text-sm font-semibold text-slate-900">
             <span class="flex-1 text-left">{label}</span>
             {picked.length > 0 && (
@@ -126,6 +126,36 @@ const activeCount = groups.reduce((sum, [key]) => sum + (selected[key] || []).le
     target.form.requestSubmit();
   });
 
+  const facetTimers = new WeakMap();
+
+  function addFacetOption(list, field, value, count) {
+    const key = value.toLowerCase();
+    const rows = list.querySelectorAll('[data-option]');
+    for (const row of rows) {
+      if ((row.getAttribute('data-option') || '') === key) {
+        row.style.display = '';
+        return;
+      }
+    }
+    const label = document.createElement('label');
+    label.setAttribute('data-option', key);
+    label.setAttribute('data-extra', '');
+    label.className = 'flex cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-xs text-slate-800 hover:bg-slate-50 has-[:checked]:font-medium has-[:checked]:text-orange-600';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.name = field;
+    input.value = value;
+    input.className = 'h-4 w-4 shrink-0 accent-orange-500';
+    const name = document.createElement('span');
+    name.className = 'min-w-0 flex-1 truncate';
+    name.textContent = value;
+    const total = document.createElement('span');
+    total.className = 'shrink-0 tabular-nums text-[11px] text-slate-400';
+    total.textContent = String(count);
+    label.append(input, name, total);
+    list.appendChild(label);
+  }
+
   document.addEventListener('input', (event) => {
     const target = event.target;
     if (!(target instanceof HTMLInputElement) || !target.matches('[data-filter-search]')) return;
@@ -141,6 +171,22 @@ const activeCount = groups.reduce((sum, [key]) => sum + (selected[key] || []).le
     });
     const more = group.querySelector('[data-more]');
     if (more) more.hidden = query.length > 0;
+    const field = group.getAttribute('data-facet');
+    if (field !== 'city' && field !== 'state') return;
+    const previous = facetTimers.get(target);
+    if (previous) window.clearTimeout(previous);
+    if (query.length < 2) return;
+    const timer = window.setTimeout(async () => {
+      const response = await fetch(`/api/facets?field=${encodeURIComponent(field)}&q=${encodeURIComponent(query)}`);
+      if (!response.ok || target.value.trim().toLowerCase() !== query) return;
+      const payload = await response.json();
+      const list = group.querySelector('.space-y-1');
+      if (!list) return;
+      for (const item of payload.values || []) {
+        if (item && item.value) addFacetOption(list, field, item.value, item.count || 0);
+      }
+    }, 250);
+    facetTimers.set(target, timer);
   });
 
   document.addEventListener('click', (event) => {

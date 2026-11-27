@@ -12,6 +12,7 @@ if str(PREDICTION) not in sys.path:
 from institutes import HOME_STATES
 from match import family_counts, predict, shortlist
 from predict import CATEGORIES, load_csab, load_seats
+from score import estimate_marks, estimate_percentile
 
 PAGE_SIZE = 10
 CHANCE_ORDER = {"safer": 0, "possible": 1, "unlikely": 2}
@@ -72,7 +73,17 @@ def whole_number(value):
     return int(text) if text.isdigit() else None
 
 
-def student_from_form(exam, rank, category, gender, home_state, crl):
+def decimal_number(value):
+    text = str(value or "").replace(",", "").strip()
+    if not text:
+        return None
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def student_from_form(exam, rank, category, gender, home_state, crl, input_type="rank", percentile="", marks=""):
     chosen_exam = exam.strip()
     if chosen_exam not in ("JEE Main", "JEE Advanced"):
         raise ValueError("Choose JEE Main or JEE Advanced.")
@@ -83,9 +94,28 @@ def student_from_form(exam, rank, category, gender, home_state, crl):
         raise ValueError("Choose male or female.")
     if home_state not in HOME_STATES:
         raise ValueError("Choose a home state.")
-    rank_number = whole_number(rank)
-    if rank_number is None or rank_number < 1:
-        raise ValueError("Enter a rank of 1 or more.")
+    kind = (input_type or "rank").strip().lower()
+    if kind not in ("rank", "percentile", "marks"):
+        raise ValueError("Choose rank, percentile, or marks.")
+    if kind != "rank" and not (chosen_exam == "JEE Main" and chosen_category == "OPEN"):
+        raise ValueError("Percentile and marks are only for JEE Main General.")
+    estimate = None
+    if kind == "percentile":
+        value = decimal_number(percentile)
+        if value is None or not (0 < value <= 100):
+            raise ValueError("Enter a percentile above 0 and at most 100.")
+        estimate = estimate_percentile(value)
+        rank_number = estimate["rank"]
+    elif kind == "marks":
+        value = decimal_number(marks)
+        if value is None or not (0 <= value <= 300):
+            raise ValueError("Enter marks from 0 to 300.")
+        estimate = estimate_marks(value)
+        rank_number = estimate["rank"]
+    else:
+        rank_number = whole_number(rank)
+        if rank_number is None or rank_number < 1:
+            raise ValueError("Enter a rank of 1 or more.")
     common_rank = whole_number(crl) if str(crl or "").strip() else None
     if chosen_exam == "JEE Main" and chosen_category != "OPEN":
         if common_rank is None or common_rank < 1:
@@ -102,6 +132,7 @@ def student_from_form(exam, rank, category, gender, home_state, crl):
         "gender": gender,
         "home_state": home_state,
         "course": "",
+        "estimate": estimate,
     }
 
 
@@ -335,6 +366,7 @@ def prediction_payload(connection, student, branch, page):
         "homeState": student["home_state"],
         "branch": branch,
         "note": "These chances follow the 2026 closing ranks. A later counselling year can move, so this is not a guaranteed seat.",
+        "estimate": student.get("estimate"),
         "sections": sections,
     }
 

@@ -14,11 +14,15 @@ const gender = params.get('gender') || '';
 const homeState = params.get('home_state') || '';
 const homeChoice = homeState || 'Uttar Pradesh';
 const crl = params.get('crl') || '';
+const inputType = params.get('input_type') || 'rank';
+const percentile = params.get('percentile') || '';
+const marks = params.get('marks') || '';
 const genderChosen = gender === 'male' || gender === 'female';
 const branch = params.get('branch') || '';
 const page = requestedPage(params.get('page'));
 const examChoice = exam || 'JEE Main';
 const categoryChoice = category || 'OPEN';
+const entryKind = examChoice === 'JEE Main' && categoryChoice === 'OPEN' && (inputType === 'percentile' || inputType === 'marks') ? inputType : 'rank';
 
 let payload: PredictPayload | null = null;
 let error = '';
@@ -33,7 +37,6 @@ try {
 const options = payload?.options;
 const result = payload?.result;
 const field = 'h-11 w-full min-w-0 rounded-2xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-orange-400';
-const quietField = 'h-10 w-full min-w-0 rounded-2xl border border-slate-200 bg-slate-50 px-3 text-sm outline-none focus:border-orange-400';
 
 function hrefFor(nextPage: number) {
   const next = new URLSearchParams(params);
@@ -97,17 +100,21 @@ function branchHref(name: string) {
 
     {
       options ? (
-        <form method="get" class="mt-6 min-w-0 rounded-2xl border border-slate-200 bg-white p-4">
-          <div class="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-3">
+        <form method="get" class="mt-6 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+          <div class="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4">
             <label class="block min-w-0 text-sm font-medium text-slate-700">
-              Your rank
-              <input name="rank" type="number" min="1" required value={rank} placeholder="For General, this is the common rank" class={`mt-1 ${field}`} />
+              Exam
+              <select name="exam" required class={`mt-1 ${field}`}>
+                {options.exams.map((item) => (
+                  <option value={item} selected={item === examChoice}>{item}</option>
+                ))}
+              </select>
             </label>
             <label class="block min-w-0 text-sm font-medium text-slate-700">
-              Home state
-              <select name="home_state" required class={`mt-1 ${field}`}>
-                {options.states.map((item) => (
-                  <option value={item} selected={item === homeChoice}>{item}</option>
+              Category
+              <select name="category" required class={`mt-1 ${field}`}>
+                {options.categories.map((item) => (
+                  <option value={item.value} selected={item.value === categoryChoice}>{item.label}</option>
                 ))}
               </select>
             </label>
@@ -120,30 +127,48 @@ function branchHref(name: string) {
                 ))}
               </select>
             </label>
-          </div>
-          <div class="mt-4 grid min-w-0 grid-cols-1 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-3">
-            <label class="block min-w-0 text-xs font-medium text-slate-500">
-              Exam
-              <select name="exam" required class={`mt-1 ${quietField}`}>
-                {options.exams.map((item) => (
-                  <option value={item} selected={item === examChoice}>{item}</option>
+            <label class="block min-w-0 text-sm font-medium text-slate-700">
+              Home state
+              <select name="home_state" required class={`mt-1 ${field}`}>
+                {options.states.map((item) => (
+                  <option value={item} selected={item === homeChoice}>{item}</option>
                 ))}
               </select>
             </label>
-            <label class="block min-w-0 text-xs font-medium text-slate-500">
-              Category
-              <select name="category" required class={`mt-1 ${quietField}`}>
-                {options.categories.map((item) => (
-                  <option value={item.value} selected={item.value === categoryChoice}>{item.label}</option>
-                ))}
-              </select>
-            </label>
-            <label class:list={[categoryChoice === 'OPEN' ? 'hidden' : 'block', 'min-w-0 text-xs font-medium text-slate-500']} data-crl>
-              Common rank
-              <input name="crl" type="number" min="1" value={crl} required={categoryChoice !== 'OPEN'} placeholder="Needed for CSAB" class={`mt-1 ${quietField}`} />
-            </label>
           </div>
-          <button type="submit" class="mt-4 rounded-full bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white">Check colleges</button>
+          <div class="border-t border-slate-100 bg-slate-50 p-4 sm:p-5">
+            <div data-how class:list={[examChoice === 'JEE Main' && categoryChoice === 'OPEN' ? 'mb-4 flex' : 'hidden', 'flex-wrap items-center gap-3']}>
+              <p class="text-sm font-semibold text-slate-800">Enter</p>
+              <div class="inline-flex rounded-full bg-white p-1 ring-1 ring-slate-200">
+                {[['rank', 'Rank'], ['percentile', 'Percentile'], ['marks', 'Marks']].map(([value, label]) => (
+                  <label class="cursor-pointer">
+                    <input type="radio" name="input_type" value={value} checked={entryKind === value} class="peer sr-only" />
+                    <span class="block rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 peer-checked:bg-slate-900 peer-checked:text-white">{label}</span>
+                  </label>
+                ))}
+              </div>
+              <p class="text-xs text-slate-500">Percentile and marks are for JEE Main General.</p>
+            </div>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <label class:list={[entryKind === 'rank' ? 'block' : 'hidden', 'min-w-0 flex-1 text-sm font-medium text-slate-700']} data-rank>
+                Your rank
+                <input name="rank" type="number" min="1" required={entryKind === 'rank'} value={rank} placeholder="For General, this is the common rank" class={`mt-1 ${field}`} />
+              </label>
+              <label class:list={[entryKind === 'percentile' ? 'block' : 'hidden', 'min-w-0 flex-1 text-sm font-medium text-slate-700']} data-percentile>
+                Percentile
+                <input name="percentile" type="number" min="0" max="100" step="0.000001" required={entryKind === 'percentile'} value={percentile} placeholder="Above 0, up to 100" class={`mt-1 ${field}`} />
+              </label>
+              <label class:list={[entryKind === 'marks' ? 'block' : 'hidden', 'min-w-0 flex-1 text-sm font-medium text-slate-700']} data-marks>
+                Marks out of 300
+                <input name="marks" type="number" min="0" max="300" step="0.01" required={entryKind === 'marks'} value={marks} placeholder="0 to 300" class={`mt-1 ${field}`} />
+              </label>
+              <label class:list={[categoryChoice === 'OPEN' ? 'hidden' : 'block', 'min-w-0 flex-1 text-sm font-medium text-slate-700']} data-crl>
+                Common rank
+                <input name="crl" type="number" min="1" value={crl} required={categoryChoice !== 'OPEN'} placeholder="Needed for CSAB" class={`mt-1 ${field}`} />
+              </label>
+              <button type="submit" class="h-11 rounded-full bg-orange-500 px-6 text-sm font-semibold text-white hover:bg-orange-600">Check colleges</button>
+            </div>
+          </div>
         </form>
       ) : null
     }
@@ -157,6 +182,24 @@ function branchHref(name: string) {
             <section>
               <h2 class="text-2xl font-black tracking-tight text-slate-900">{number.format(section.inside)} seats for rank {number.format(result.rank)}</h2>
               <p class="mt-1 text-sm text-slate-500">{result.exam}, {result.category}, {result.gender}, {result.homeState}{result.crl ? `, common rank ${number.format(result.crl)}` : ''}.</p>
+              {result.estimate && (
+                <div class="mt-4 grid gap-3 sm:grid-cols-3">
+                  <div class="rounded-2xl bg-slate-900 px-4 py-3 text-white">
+                    <p class="text-xs font-semibold text-orange-200">Estimated rank</p>
+                    <p class="mt-1 text-2xl font-black">{number.format(result.estimate.rank)}</p>
+                  </div>
+                  <div class="rounded-2xl border border-slate-200 bg-white px-4 py-3">
+                    <p class="text-xs font-semibold text-slate-500">Band</p>
+                    <p class="mt-1 text-lg font-bold text-slate-900">{number.format(result.estimate.rank_low)} – {number.format(result.estimate.rank_high)}</p>
+                    <p class="text-xs text-slate-500">The list uses the middle rank.</p>
+                  </div>
+                  <div class="rounded-2xl border border-slate-200 bg-white px-4 py-3">
+                    <p class="text-xs font-semibold text-slate-500">{result.estimate.marks != null ? 'Marks' : 'Percentile'}</p>
+                    <p class="mt-1 text-lg font-bold text-slate-900">{result.estimate.marks != null ? result.estimate.marks : result.estimate.percentile}</p>
+                    {result.estimate.marks != null && result.estimate.percentile != null && <p class="text-xs text-slate-500">About percentile {result.estimate.percentile}. The same marks can differ by shift.</p>}
+                  </div>
+                </div>
+              )}
               <div class="mt-3 flex flex-wrap gap-2">
                 <p class="min-w-28 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-2">
                   <span class="block text-xs font-bold text-blue-800">JoSAA</span>
@@ -233,7 +276,9 @@ function branchHref(name: string) {
                               <div class="flex items-center justify-between gap-4 sm:shrink-0">
                                 <div class="sm:text-right">
                                   <p class:list={['text-sm font-semibold', seat.chance === 'Safer' ? 'text-green-700' : seat.chance === 'Possible' ? 'text-orange-600' : 'text-slate-500']}>{seat.chance}</p>
-                                  <p class="text-sm font-bold text-slate-900">Closing {number.format(seat.closingRank)}</p>
+                                  <p class="text-sm font-bold text-slate-900">
+                                    {seat.openingRank ? `Opening ${number.format(seat.openingRank)} · ` : ''}Closing {number.format(seat.closingRank)}
+                                  </p>
                                 </div>
                                 <button type="button" data-hide={seatKey(college.college, seat)} class="text-xs font-semibold text-slate-400 hover:text-slate-700">Hide</button>
                               </div>
@@ -254,16 +299,46 @@ function branchHref(name: string) {
   </main>
   <script>
     const categorySelect = document.querySelector('select[name="category"]');
+    const examSelect = document.querySelector('select[name="exam"]');
     const crlField = document.querySelector('[data-crl]');
     const crlInput = crlField?.querySelector('input');
+    const howField = document.querySelector('[data-how]');
+    const inputTypeRadios = [...document.querySelectorAll('input[name="input_type"]')].filter((item) => item instanceof HTMLInputElement);
+    const entryFields = {
+      rank: document.querySelector('[data-rank]'),
+      percentile: document.querySelector('[data-percentile]'),
+      marks: document.querySelector('[data-marks]'),
+    };
     const syncCrl = () => {
-      if (!(categorySelect instanceof HTMLSelectElement) || !(crlField instanceof HTMLElement) || !(crlInput instanceof HTMLInputElement)) return;
+      if (!(categorySelect instanceof HTMLSelectElement) || !(examSelect instanceof HTMLSelectElement)) return;
+      const jeeMainOpen = examSelect.value === 'JEE Main' && categorySelect.value === 'OPEN';
+      if (howField instanceof HTMLElement) {
+        howField.classList.toggle('hidden', !jeeMainOpen);
+        howField.classList.toggle('flex', jeeMainOpen);
+      }
+      if (!jeeMainOpen) {
+        const rankRadio = inputTypeRadios.find((item) => item.value === 'rank');
+        if (rankRadio) rankRadio.checked = true;
+      }
+      const chosen = inputTypeRadios.find((item) => item.checked);
+      const kind = chosen ? chosen.value : 'rank';
+      for (const [name, field] of Object.entries(entryFields)) {
+        if (!(field instanceof HTMLElement)) continue;
+        const shown = name === kind;
+        field.classList.toggle('hidden', !shown);
+        field.classList.toggle('block', shown);
+        const input = field.querySelector('input');
+        if (input instanceof HTMLInputElement) input.required = shown;
+      }
+      if (!(crlField instanceof HTMLElement) || !(crlInput instanceof HTMLInputElement)) return;
       const reserved = categorySelect.value !== 'OPEN';
       crlField.classList.toggle('hidden', !reserved);
       crlField.classList.toggle('block', reserved);
       crlInput.required = reserved;
     };
     categorySelect?.addEventListener('change', syncCrl);
+    examSelect?.addEventListener('change', syncCrl);
+    inputTypeRadios.forEach((item) => item.addEventListener('change', syncCrl));
     syncCrl();
 
     const hiddenKey = 'setu-predictor-hidden';

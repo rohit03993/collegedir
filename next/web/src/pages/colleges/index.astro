@@ -1,0 +1,131 @@
+---
+import Base from "../../layouts/Base.astro";
+import Card from "../../components/Card.astro";
+import { api } from "../../lib/api";
+
+const query = Astro.url.searchParams;
+const q = (query.get("q") || "").trim();
+const page = Math.max(1, Number(query.get("page") || "1") || 1);
+const keys = ["state", "city", "stream", "course", "branch"] as const;
+const selected = Object.fromEntries(keys.map((key) => [key, query.get(key) || ""])) as Record<(typeof keys)[number], string>;
+const params = new URLSearchParams();
+if (q) params.set("q", q);
+for (const key of keys) if (selected[key]) params.set(key, selected[key]);
+params.set("page", String(page));
+
+let data = { total: 0, page: 1, page_size: 20, colleges: [], facets: { state: [], city: [], stream: [], course: [], branch: [] } };
+let error = "";
+try {
+  data = await api(`/api/colleges?${params}`);
+} catch (err) {
+  error = err instanceof Error ? err.message : "The college list is not available.";
+}
+
+const number = new Intl.NumberFormat("en-IN");
+const shown = data.colleges.length;
+const from = shown === 0 ? 0 : (page - 1) * data.page_size + 1;
+const to = shown === 0 ? 0 : from + shown - 1;
+const pages = Math.max(1, Math.ceil(data.total / data.page_size));
+const activeCount = keys.filter((key) => selected[key]).length;
+const streamLinks = ["Engineering", "Medical", "Management", "Law", "Science", "Design", "Education"];
+const heading = selected.stream && selected.state && activeCount === 2
+  ? `${selected.stream} colleges in ${selected.state}`
+  : selected.stream && activeCount === 1
+    ? `Top ${selected.stream} colleges in India`
+    : selected.state && activeCount === 1
+      ? `Colleges in ${selected.state}`
+      : q
+        ? `Colleges for “${q}”`
+        : "Colleges";
+
+function link(key: string, value: string) {
+  const next = new URLSearchParams(params);
+  next.delete("page");
+  if (selected[key] === value) next.delete(key);
+  else next.set(key, value);
+  const text = next.toString();
+  return text ? `/colleges?${text}` : "/colleges";
+}
+
+function pageLink(pageNumber: number) {
+  const next = new URLSearchParams(params);
+  if (pageNumber <= 1) next.delete("page");
+  else next.set("page", String(pageNumber));
+  const text = next.toString();
+  return text ? `/colleges?${text}` : "/colleges";
+}
+
+const groups = [
+  ["state", "State"],
+  ["city", "City"],
+  ["course", "Course"],
+  ["branch", "Branch"],
+  ["stream", "Stream"],
+];
+---
+<Base title={`${heading} | Admission Setu`} query={q}>
+  <main class="mx-auto max-w-6xl px-4 pb-24 pt-8 lg:pb-8">
+    <nav class="text-sm text-slate-500">
+      <a href="/" class="hover:text-slate-800">Home</a>
+      <span> / </span>
+      <span class="text-slate-800">Colleges</span>
+    </nav>
+    <div class="mb-6 mt-3">
+      <h1 class="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">{heading}</h1>
+      {data.total > 0 && <p class="mt-1 text-sm text-slate-600">Showing {number.format(from)}–{number.format(to)} of {number.format(data.total)}</p>}
+    </div>
+    <form action="/colleges" class="mb-4">
+      {keys.filter((key) => selected[key]).map((key) => <input type="hidden" name={key} value={selected[key]} />)}
+      <input type="search" name="q" value={q} placeholder="Search colleges by name or city" class="h-11 w-full rounded-full border border-slate-200 bg-white px-4 text-sm outline-none focus:border-orange-400" />
+    </form>
+    <div class="mb-4 flex flex-wrap gap-2">
+      {streamLinks.map((name) => (
+        <a href={`/colleges?stream=${encodeURIComponent(name)}`} class:list={["rounded-full border px-3 py-1.5 text-sm", selected.stream === name ? "border-orange-500 bg-orange-50 font-semibold text-orange-700" : "border-slate-200 bg-white text-slate-700"]}>{name} Colleges</a>
+      ))}
+    </div>
+    {error && <p class="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+    <div class="page-grid relative">
+      <input id="filter-open" type="checkbox" />
+      <label for="filter-open" class="filter-launcher relative inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold shadow-lg">
+        Filters
+        {activeCount > 0 && <span class="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1 text-[11px] font-bold text-white">{activeCount}</span>}
+      </label>
+      <aside id="filter-panel">
+        <label for="filter-open" class="filter-backdrop" aria-label="Close filters"></label>
+        <div class="filter-sheet">
+          <div class="filter-sheet-bar">
+            <span class="mx-auto h-1 w-10 rounded-full bg-slate-300"></span>
+            <label for="filter-open" class="absolute right-4 top-3 text-sm font-semibold text-slate-500">Close</label>
+          </div>
+          <div id="filters" class="space-y-3 rounded-2xl border border-slate-200 bg-white p-3">
+            {groups.map(([key, label]) => (
+              <details open class="border-b border-slate-100 pb-3 last:border-0">
+                <summary class="cursor-pointer text-sm font-semibold text-slate-900">{label}</summary>
+                <div class="mt-2 max-h-52 space-y-1 overflow-auto">
+                  {data.facets[key].map((item) => (
+                    <a href={link(key, item.name)} class:list={["flex items-center justify-between rounded-lg px-2 py-1.5 text-sm", selected[key] === item.name ? "bg-orange-50 font-semibold text-orange-700" : "text-slate-700 hover:bg-slate-50"]}>
+                      <span>{item.name}</span>
+                      <span class="text-slate-400">{number.format(item.count)}</span>
+                    </a>
+                  ))}
+                </div>
+              </details>
+            ))}
+          </div>
+        </div>
+      </aside>
+      <section class="min-w-0">
+        {data.colleges.length === 0 && <p class="rounded-2xl border border-slate-200 bg-white px-4 py-8 text-sm text-slate-600">No colleges match these filters.</p>}
+        <div class="grid gap-4 sm:grid-cols-2">
+          {data.colleges.map((college) => <Card college={college} />)}
+        </div>
+        {pages > 1 && (
+          <div class="mt-6 flex gap-3 text-sm">
+            {page > 1 && <a href={pageLink(page - 1)} class="rounded-full border border-slate-200 bg-white px-4 py-2 font-semibold">Previous</a>}
+            {page < pages && <a href={pageLink(page + 1)} class="rounded-full bg-orange-500 px-4 py-2 font-semibold text-white">Next</a>}
+          </div>
+        )}
+      </section>
+    </div>
+  </main>
+</Base>

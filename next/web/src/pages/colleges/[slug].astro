@@ -1,0 +1,79 @@
+---
+import Base from "../../layouts/Base.astro";
+import { api, media } from "../../lib/api";
+
+const { slug } = Astro.params;
+let college;
+try {
+  college = await api(`/api/colleges/${slug}`);
+} catch {
+  return new Response("College not found", { status: 404 });
+}
+const image = media(college.image);
+const logo = media(college.logo);
+const place = [college.city, college.state].filter(Boolean).join(", ");
+const sections = [
+  ["Overview", college.description],
+  ["Fees", college.fees_text],
+  ["Admission", college.admission],
+  ["Cutoff", college.cutoff],
+  ["Placements", college.placement],
+  ["Facilities", college.facilities],
+  ["Hostel", college.hostel],
+].filter(([, value]) => value);
+---
+<Base title={`${college.name} | Admission Setu`}>
+<main class="mx-auto max-w-6xl px-4 py-8">
+  {image && <img src={image} alt="" class="h-64 w-full rounded-3xl object-cover" />}
+  <div class="mt-5 flex items-start gap-4">
+    {logo && <img src={logo} alt="" class="h-16 w-16 rounded-xl object-contain" />}
+    <div>
+      <h1 class="text-3xl font-semibold">{college.name}</h1>
+      {place && <p class="mt-1 text-stone-600">{place}</p>}
+      <div class="mt-3 flex flex-wrap gap-2 text-sm">
+        {college.ownership && <span class="rounded-full bg-white px-3 py-1">{college.ownership}</span>}
+        {college.established && <span class="rounded-full bg-white px-3 py-1">Established {college.established}</span>}
+        {college.rating != null && <span class="rounded-full bg-white px-3 py-1">{college.rating}</span>}
+        {college.category && <span class="rounded-full bg-white px-3 py-1">{college.category}</span>}
+        {college.approvals?.map((item) => <span class="rounded-full bg-white px-3 py-1">{item}</span>)}
+      </div>
+    </div>
+  </div>
+
+  {sections.map(([title, html]) => (
+    <section class="prose mt-8 max-w-none rounded-3xl bg-white p-6">
+      <h2>{title}</h2>
+      <div set:html={html} />
+    </section>
+  ))}
+
+  {college.fees?.length > 0 && (
+    <section class="mt-8 rounded-3xl bg-white p-6">
+      <h2 class="text-xl font-semibold">Courses</h2>
+      <div class="mt-4 divide-y">
+        {college.fees.map((fee) => (
+          <div class="flex items-start justify-between gap-4 py-3 text-sm">
+            <div>
+              <p class="font-medium">{fee.course_name}</p>
+              <p class="text-stone-500">{[fee.course_group, fee.specialization, fee.year].filter(Boolean).join(" · ")}</p>
+            </div>
+            {fee.fee && <p>{fee.fee}</p>}
+          </div>
+        ))}
+      </div>
+    </section>
+  )}
+
+  {college.answers?.length > 0 && (
+    <section class="mt-8 rounded-3xl bg-white p-6">
+      <h2 class="text-xl font-semibold">Answers</h2>
+      {college.answers.map((item) => (
+        <div class="mt-4">
+          <p class="font-medium">{item.question}</p>
+          <p class="mt-1 text-sm text-stone-600">{item.answer}</p>
+        </div>
+      ))}
+    </section>
+  )}
+</main>
+</Base>

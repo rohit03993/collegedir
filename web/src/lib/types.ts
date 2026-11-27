@@ -90,8 +90,8 @@ export interface CollegeDetail {
 
 export interface HomePayload {
   suggestions: { label: string; href: string }[];
-  streams: { name: string; count: number; href: string }[];
-  next: { name: string; count: number; href: string }[];
+  streams: { name: string; count: number; href: string; image?: string | null }[];
+  next: { name: string; count: number; href: string; image?: string | null }[];
   colleges: CollegeCardData[];
   exams: { name: string; category: string | null; date: string | null; href: string }[];
 }
@@ -240,6 +240,15 @@ export interface PredictSection {
   rows: PredictRow[];
 }
 
+export interface RankEstimate {
+  source: string;
+  marks: number | null;
+  percentile: number | null;
+  rank: number;
+  rank_low: number;
+  rank_high: number;
+}
+
 export interface PredictResult {
   exam: string;
   rank: number;
@@ -249,6 +258,7 @@ export interface PredictResult {
   homeState: string;
   branch: string;
   note: string;
+  estimate?: RankEstimate | null;
   sections: PredictSection[];
 }
 

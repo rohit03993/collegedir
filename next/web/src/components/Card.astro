@@ -1,0 +1,29 @@
+---
+import { media } from "../lib/api";
+const { college } = Astro.props;
+const image = media(college.image);
+const place = [college.city, college.state].filter(Boolean).join(", ");
+const linked = Boolean(college.slug);
+const Tag = linked ? "a" : "article";
+const showRank = college.opening_rank != null || college.closing_rank != null || college.chance;
+---
+<Tag href={linked ? `/colleges/${college.slug}` : undefined} class="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-orange-300">
+  <div class="relative aspect-[16/10] w-full bg-slate-100">
+    {image && <img src={image} alt="" class="h-full w-full object-cover" loading="lazy" />}
+    {college.ownership && <span class="absolute left-3 top-3 rounded-full bg-slate-900/75 px-2.5 py-0.5 text-xs font-semibold text-white">{college.ownership}</span>}
+  </div>
+  <div class="flex flex-1 flex-col gap-1 p-4">
+    <h2 class="line-clamp-2 text-base font-semibold text-slate-900">{college.name}</h2>
+    {place && <p class="text-sm text-slate-600">{place}</p>}
+    {college.course_group && <p class="text-sm font-medium text-slate-800">{college.course_group}</p>}
+    {college.fee && <p class="text-sm text-slate-800">{college.fee}</p>}
+    {college.rating != null && <p class="text-sm font-semibold text-orange-600">Rating {Number(college.rating).toFixed(1)}</p>}
+    {showRank && (
+      <dl class="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-xs">
+        {college.opening_rank != null && <div><dt class="text-slate-500">Opening rank</dt><dd class="font-semibold text-slate-900">{Number(college.opening_rank).toLocaleString("en-IN")}</dd></div>}
+        {college.closing_rank != null && <div><dt class="text-slate-500">Closing rank</dt><dd class="font-semibold text-slate-900">{Number(college.closing_rank).toLocaleString("en-IN")}</dd></div>}
+        {college.chance && <div><dt class="text-slate-500">Chance</dt><dd class="font-semibold text-slate-900">{college.chance}</dd></div>}
+      </dl>
+    )}
+  </div>
+</Tag>

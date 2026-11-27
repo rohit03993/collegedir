@@ -1,0 +1,184 @@
+---
+import Base from "../layouts/Base.astro";
+import Card from "../components/Card.astro";
+import { api } from "../lib/api";
+
+const exams = ["JEE Main", "JEE Advanced", "NEET"];
+const categories = [
+  ["General", "OPEN"],
+  ["EWS", "EWS"],
+  ["OBC-NCL", "OBC-NCL"],
+  ["SC", "SC"],
+  ["ST", "ST"],
+];
+let states = [];
+try {
+  states = (await api("/api/states")).states;
+} catch {
+  states = [];
+}
+
+let result = null;
+let error = "";
+let entered = {
+  exam: "JEE Main",
+  category: "OPEN",
+  gender: "",
+  home_state: "Uttar Pradesh",
+  course: "",
+  input_type: "rank",
+  rank: "",
+  percentile: "",
+  marks: "",
+};
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  entered = {
+    exam: String(form.get("exam") || "JEE Main"),
+    category: String(form.get("category") || "OPEN"),
+    gender: String(form.get("gender") || ""),
+    home_state: String(form.get("home_state") || ""),
+    course: String(form.get("course") || ""),
+    input_type: String(form.get("input_type") || "rank"),
+    rank: String(form.get("rank") || ""),
+    percentile: String(form.get("percentile") || ""),
+    marks: String(form.get("marks") || ""),
+  };
+  try {
+    result = await api("/api/predict", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ...entered,
+        rank: entered.rank ? Number(entered.rank) : null,
+        percentile: entered.percentile ? Number(entered.percentile) : null,
+        marks: entered.marks ? Number(entered.marks) : null,
+      }),
+    });
+  } catch (err) {
+    error = err instanceof Error ? err.message : "The rank check could not be completed.";
+  }
+}
+const heading = result?.estimate ? "Estimated rank" : "Your rank";
+---
+<Base title="Setu Predictor | Admission Setu">
+<main class="mx-auto max-w-6xl px-4 py-8">
+  <div class="grid items-start gap-6 lg:grid-cols-[22rem_1fr]">
+    <form method="post" id="rank-form" class="rounded-[2rem] border border-stone-200 bg-white p-5 shadow-sm">
+      <h1 class="text-2xl font-semibold">Check your rank</h1>
+      <p class="mt-2 text-sm leading-6 text-stone-600">JEE uses JoSAA 2026 round 5. NEET uses the MCC 2026 final list. A typed rank is used as entered.</p>
+      <div class="mt-5 grid gap-3">
+        <label class="field">Exam
+          <select name="exam" class="control">
+            {exams.map((exam) => <option selected={entered.exam === exam}>{exam}</option>)}
+          </select>
+        </label>
+        <label class="field">Category
+          <select name="category" class="control">
+            {categories.map(([label, value]) => <option value={value} selected={entered.category === value}>{label}</option>)}
+          </select>
+        </label>
+        <label class="field">Gender
+          <select name="gender" class="control" required>
+            <option value="">Select</option>
+            <option value="male" selected={entered.gender === "male"}>Male</option>
+            <option value="female" selected={entered.gender === "female"}>Female</option>
+          </select>
+        </label>
+        <label class="field">Home state
+          <select name="home_state" class="control" required>
+            {states.map((state) => <option selected={entered.home_state === state}>{state}</option>)}
+          </select>
+        </label>
+        <label class="field" data-course>
+          NEET course
+          <select name="course" class="control">
+            <option value="">Select</option>
+            <option selected={entered.course === "MBBS"}>MBBS</option>
+            <option selected={entered.course === "BDS"}>BDS</option>
+            <option selected={entered.course === "B.Sc Nursing"}>B.Sc Nursing</option>
+          </select>
+        </label>
+        <label class="field" data-how>
+          How to enter it
+          <select name="input_type" class="control">
+            <option value="rank" selected={entered.input_type === "rank"}>Rank</option>
+            <option value="percentile" selected={entered.input_type === "percentile"}>Percentile</option>
+            <option value="marks" selected={entered.input_type === "marks"}>Marks</option>
+          </select>
+        </label>
+        <label class="field" data-rank>Rank
+          <input name="rank" type="number" min="1" value={entered.rank} class="control" />
+        </label>
+        <label class="field" data-percentile>Percentile
+          <input name="percentile" type="number" min="0" max="100" step="0.000001" value={entered.percentile} class="control" />
+        </label>
+        <label class="field" data-marks>Marks out of 300
+          <input name="marks" type="number" min="0" max="300" step="0.01" value={entered.marks} class="control" />
+        </label>
+        <button class="btn mt-1 px-5 py-3">Check</button>
+      </div>
+    </form>
+
+    <section>
+      {error && <p class="rounded-2xl bg-amber-50 p-4 text-sm">{error}</p>}
+      {!result && !error && (
+        <div class="rounded-[2rem] border border-dashed border-stone-300 bg-white p-8 text-stone-600">
+          <p class="text-lg font-semibold text-stone-900">The list appears here</p>
+          <p class="mt-2 max-w-lg text-sm leading-6">Percentile and marks are only for JEE Main General. They become one estimated rank, then the same official comparison. Other exams stay on the rank you type.</p>
+        </div>
+      )}
+      {result && (
+        <div>
+          <h2 class="text-3xl font-semibold">{heading}</h2>
+          <p class="mt-2 text-lg">Rank used for this list: {Number(result.rank).toLocaleString("en-IN")}</p>
+          {result.estimate && (
+            <p class="mt-2 max-w-2xl text-sm leading-6 text-stone-600">
+              {result.estimate.percentile != null && `Percentile ${result.estimate.percentile}. `}
+              {result.estimate.marks != null && `Marks ${result.estimate.marks}. `}
+              Band {Number(result.estimate.rank_low).toLocaleString("en-IN")} to {Number(result.estimate.rank_high).toLocaleString("en-IN")}. The list uses the middle rank.
+            </p>
+          )}
+          {result.note && <p class="mt-2 max-w-2xl text-sm leading-6 text-stone-600">{result.note}</p>}
+          {result.branches?.length > 0 && (
+            <div class="mt-4 flex flex-wrap gap-2">
+              {result.branches.map((item) => (
+                <span class="rounded-full bg-white px-3 py-1 text-sm">{item.name} · {item.count}</span>
+              ))}
+            </div>
+          )}
+          <p class="mt-4 text-sm text-stone-500">{result.total.toLocaleString("en-IN")} seats on this list. Showing {result.colleges.length}.</p>
+          <div class="mt-4 grid gap-4 sm:grid-cols-2">
+            {result.colleges.map((college) => <Card college={college} />)}
+          </div>
+        </div>
+      )}
+    </section>
+  </div>
+</main>
+</Base>
+<script>
+  const form = document.querySelector("#rank-form");
+  if (form instanceof HTMLFormElement) {
+    const exam = form.querySelector("[name=exam]");
+    const category = form.querySelector("[name=category]");
+    const how = form.querySelector("[data-how]");
+    const inputType = form.querySelector("[name=input_type]");
+    const course = form.querySelector("[data-course]");
+    const fields = {
+      rank: form.querySelector("[data-rank]"),
+      percentile: form.querySelector("[data-percentile]"),
+      marks: form.querySelector("[data-marks]"),
+    };
+    const sync = () => {
+      const jeeMainOpen = exam.value === "JEE Main" && category.value === "OPEN";
+      how.hidden = !jeeMainOpen;
+      if (!jeeMainOpen) inputType.value = "rank";
+      course.hidden = exam.value !== "NEET";
+      const kind = inputType.value;
+      for (const [name, field] of Object.entries(fields)) field.hidden = name !== kind;
+    };
+    form.addEventListener("change", sync);
+    sync();
+  }
+</script>

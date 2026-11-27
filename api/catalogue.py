@@ -90,9 +90,33 @@ def home_payload(connection):
             ORDER BY COUNT(*) DESC, category
             """
         )
-        streams = [
-            {"name": row["name"], "count": row["count"], "href": colleges_link(stream=row["name"])}
+        stream_rows = cursor.fetchall()
+        cursor.execute(
+            """
+            SELECT DISTINCT ON (category)
+                category, slug, image_path, image_url
+            FROM colleges
+            WHERE is_active IS TRUE
+              AND category IS NOT NULL AND btrim(category) <> ''
+              AND (
+                (image_path IS NOT NULL AND btrim(image_path) <> '')
+                OR (image_url IS NOT NULL AND position('https://' in image_url) = 1)
+              )
+            ORDER BY category, featured_rank ASC NULLS LAST, priority DESC NULLS LAST, name ASC
+            """
+        )
+        photos = {
+            row["category"]: photo_url(row["slug"], row["image_path"], row["image_url"])
             for row in cursor.fetchall()
+        }
+        streams = [
+            {
+                "name": row["name"],
+                "count": row["count"],
+                "href": colleges_link(stream=row["name"]),
+                "image": photos.get(row["name"]),
+            }
+            for row in stream_rows
         ]
         cursor.execute(
             """

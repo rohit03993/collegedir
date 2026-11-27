@@ -1,0 +1,7 @@
+.env
+.venv
+__pycache__/
+storage/
+web/node_modules/
+web/dist/
+web/.astro/

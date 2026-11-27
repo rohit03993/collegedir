@@ -15,7 +15,7 @@ from api.content import (
 from api.db import connect
 from api.images import serve_media
 from api.predictor import form_options, prediction_payload, student_from_form
-from api.search import SearchUnavailable, search_colleges
+from api.search import SearchUnavailable, search_colleges, search_facet
 
 app = FastAPI(title="Admission Setu catalogue")
 app.include_router(admin_router)
@@ -55,14 +55,17 @@ def predict_rank(
     gender: str = "",
     home_state: str = "",
     crl: str = "",
+    input_type: str = "rank",
+    percentile: str = "",
+    marks: str = "",
     branch: str = "",
     page: int = Query(default=1, ge=1, le=2000),
     db=Depends(connection),
 ):
-    if not any(value.strip() for value in (exam, rank, category, gender, home_state, crl)):
+    if not any(value.strip() for value in (exam, rank, category, gender, home_state, crl, percentile, marks)):
         return {"options": form_options(), "result": None}
     try:
-        student = student_from_form(exam, rank, category, gender, home_state, crl)
+        student = student_from_form(exam, rank, category, gender, home_state, crl, input_type, percentile, marks)
     except ValueError as exc:
         return {"options": form_options(), "result": None, "error": str(exc)}
     try:
@@ -70,6 +73,19 @@ def predict_rank(
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail="The 2026 rank files are missing.") from exc
     return {"options": form_options(), "result": result}
+
+
+@app.get("/api/facets")
+def facets(field: str = "", q: str = ""):
+    if field not in {"state", "city"}:
+        raise HTTPException(status_code=400, detail="Choose a state or city filter.")
+    try:
+        values = search_facet(field, q)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except SearchUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"values": values}
 
 
 @app.get("/api/colleges")
