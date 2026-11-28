@@ -3,12 +3,13 @@ import Admin from '../../layouts/Admin.astro';
 import PageTitle from '../../components/PageTitle.astro';
 import { ApiError } from '../../lib/api';
 import { adminFetch, fieldClass, tokenFrom } from '../../lib/admin';
+import { prettyPhone } from '../../lib/whatsapp';
 
 const token = tokenFrom(Astro.cookies);
 if (!token) return Astro.redirect('/admin/login');
 
 interface User { id?: number; name: string; email: string; role: string }
-interface Account { id: number; email: string; name: string; role: string; active: boolean; created: string }
+interface Account { id: number; email: string; name: string; phone: string; role: string; active: boolean; created: string }
 
 let me: User;
 try {
@@ -29,8 +30,7 @@ if (Astro.request.method === 'POST') {
         method: 'POST',
         body: JSON.stringify({
           name: String(form.get('name') || ''),
-          email: String(form.get('email') || ''),
-          password: String(form.get('password') || ''),
+          phone: String(form.get('phone') || ''),
           role: String(form.get('role') || ''),
         }),
       });
@@ -58,26 +58,22 @@ try {
 
 <Admin title="Team | Admin" user={me} section="team">
   <a href="/admin/settings" class="text-sm font-semibold text-orange-700 hover:text-orange-800">Settings</a>
-  <PageTitle class="mb-6 mt-2" title="Team" description="Add an editor or an admin, and turn access on or off. Editors can update colleges and cannot open this page." />
+  <PageTitle class="mb-6 mt-2" title="Team" description="Add a person with a name, a WhatsApp number, and a position. They sign in with that number. Editors can update colleges. Admins can also open this page." />
   {error && <p class="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
   {saved && !error && <p class="mt-4 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">Saved.</p>}
   <form method="post" class="mt-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
     <input type="hidden" name="action" value="create" />
-    <h2 class="text-lg font-bold sm:col-span-2">Add an account</h2>
+    <h2 class="text-lg font-bold sm:col-span-2">Add a team member</h2>
     <label class="block text-sm font-medium">
       Name
       <input name="name" required class:list={['mt-1', fieldClass]} />
     </label>
     <label class="block text-sm font-medium">
-      Email
-      <input type="email" name="email" required class:list={['mt-1', fieldClass]} />
+      WhatsApp number
+      <input name="phone" required inputmode="numeric" autocomplete="off" placeholder="10-digit mobile" class:list={['mt-1', fieldClass]} />
     </label>
     <label class="block text-sm font-medium">
-      Password
-      <input type="text" name="password" required minlength="8" autocomplete="off" class:list={['mt-1', fieldClass]} />
-    </label>
-    <label class="block text-sm font-medium">
-      Access
+      Position
       <select name="role" class:list={['mt-1', fieldClass]}>
         <option value="editor">Editor · colleges only</option>
         <option value="admin">Admin · colleges and team</option>
@@ -92,7 +88,7 @@ try {
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 last:border-0">
         <div>
           <p class="font-semibold">{account.name}</p>
-          <p class="text-sm text-slate-500">{account.email} · {account.role === 'admin' ? 'Admin' : 'Editor'} · {account.created}</p>
+          <p class="text-sm text-slate-500">{account.phone ? prettyPhone(account.phone) : account.email} · {account.role === 'admin' ? 'Admin' : 'Editor'} · {account.created}</p>
         </div>
         <form method="post">
           <input type="hidden" name="action" value="access" />

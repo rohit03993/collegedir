@@ -1,6 +1,7 @@
 """Admin college editor and staff accounts."""
 
 import re
+import secrets
 
 import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -616,10 +617,13 @@ def update_college(slug: str, body: dict, staff=Depends(current_staff), db=Depen
 @router.get("/staff")
 def list_staff(staff=Depends(require_admin), db=Depends(connection)):
     del staff
+    from api.whatsapp import _column_ready
+
+    has_phone = _column_ready(db, "staff", "phone")
     with db.cursor() as cursor:
         cursor.execute(
-            """
-            SELECT id, email, name, role, is_active, created_at
+            f"""
+            SELECT id, email, name, role, is_active, created_at{', phone' if has_phone else ''}
             FROM staff ORDER BY id
             """
         )
@@ -630,6 +634,7 @@ def list_staff(staff=Depends(require_admin), db=Depends(connection)):
                 "id": row["id"],
                 "email": row["email"],
                 "name": row["name"],
+                "phone": (row["phone"] if has_phone else "") or "",
                 "role": row["role"],
                 "active": row["is_active"],
                 "created": row["created_at"].strftime("%d %b %Y"),
@@ -642,17 +647,44 @@ def list_staff(staff=Depends(require_admin), db=Depends(connection)):
 @router.post("/staff")
 def create_staff(body: dict, staff=Depends(require_admin), db=Depends(connection)):
     del staff
-    try:
-        email = _email(body.get("email"))
-        password = _password(body.get("password"))
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
     name = clean(body.get("name"))
     role = body.get("role") if body.get("role") in {"admin", "editor"} else ""
     if not name:
         raise HTTPException(status_code=400, detail="Enter a name.")
     if not role:
-        raise HTTPException(status_code=400, detail="Choose Admin or Editor.")
+        raise HTTPException(status_code=400, detail="Choose a position.")
+    phone_raw = str(body.get("phone") or "").strip()
+    if phone_raw:
+        from api.accounts import OWNER_PHONE, person_name
+        from api.whatsapp import _column_ready, indian_mobile
+
+        if not _column_ready(db, "staff", "phone"):
+            raise HTTPException(status_code=503, detail="Apply db/accounts.sql to admission_setu1, then restart the API.")
+        phone = indian_mobile(phone_raw)
+        if phone is None:
+            raise HTTPException(status_code=400, detail="Enter a valid 10-digit mobile number.")
+        if phone == OWNER_PHONE:
+            raise HTTPException(status_code=400, detail="8109462946 is already the admin number.")
+        person_name(name)
+        email = f"wa{phone}@staff.admissionsetu.invalid"
+        with db.cursor() as cursor:
+            cursor.execute("SELECT 1 FROM staff WHERE phone = %s OR email = %s", (phone, email))
+            if cursor.fetchone():
+                raise HTTPException(status_code=400, detail="That number is already on the team.")
+            cursor.execute(
+                """
+                INSERT INTO staff (email, name, password_hash, role, phone)
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                (email, name, hash_password(secrets.token_urlsafe(24)), role, phone),
+            )
+        db.commit()
+        return {"ok": True}
+    try:
+        email = _email(body.get("email"))
+        password = _password(body.get("password"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     with db.cursor() as cursor:
         cursor.execute("SELECT 1 FROM staff WHERE email = %s", (email,))
         if cursor.fetchone():

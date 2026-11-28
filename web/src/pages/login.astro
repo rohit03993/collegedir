@@ -4,9 +4,19 @@ import Mark from '../components/Mark.astro';
 import PageTitle from '../components/PageTitle.astro';
 import { brandState } from '../lib/brand';
 import { ApiError } from '../lib/api';
-import { adminFetch } from '../lib/admin';
+import { adminFetch, saveSession, tokenFrom } from '../lib/admin';
 import { accountToken, saveAccount } from '../lib/account';
 import { prettyPhone } from '../lib/whatsapp';
+
+const staffToken = tokenFrom(Astro.cookies);
+if (staffToken) {
+  try {
+    await adminFetch(staffToken, '/api/admin/me');
+    return Astro.redirect('/admin');
+  } catch {
+    // The staff session is no longer valid.
+  }
+}
 
 if (accountToken(Astro.cookies)) {
   try {
@@ -60,10 +70,14 @@ if (Astro.request.method === 'POST' && ready) {
       step = 'code';
       notice = 'The code is on WhatsApp. It expires in 5 minutes.';
     } else if (intent === 'code') {
-      const result = await adminFetch<{ token: string }>(undefined, '/api/account/verify', {
+      const result = await adminFetch<{ token: string; kind?: string }>(undefined, '/api/account/verify', {
         method: 'POST',
         body: JSON.stringify({ phone, name: person, code: String(form.get('code') || '') }),
       });
+      if (result.kind === 'staff') {
+        saveSession(Astro.cookies, result.token);
+        return Astro.redirect('/admin');
+      }
       saveAccount(Astro.cookies, result.token);
       return Astro.redirect('/');
     }
@@ -78,7 +92,7 @@ if (Astro.request.method === 'POST' && ready) {
   <main class="mx-auto w-full max-w-md px-4 py-10 sm:py-16">
     <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
       <p class="text-2xl" aria-label="Admission Setu"><Mark logo={brand.logo} /></p>
-      <PageTitle class="mt-6" title="Login" description="Use the WhatsApp number on this site. A 4-digit code signs you in. New numbers are asked for a name first." />
+      <PageTitle class="mt-6" title="Login" description="Enter the WhatsApp number. A saved team number opens the dashboard. A new number is asked for a name, then the code." />
       {blocked && <p class="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{blocked}</p>}
       {notice && <p class="mt-4 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
       {error && <p class="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
@@ -125,9 +139,11 @@ if (Astro.request.method === 'POST' && ready) {
           <button type="submit" class="text-sm font-semibold text-slate-500">Send a new code</button>
         </form>
       )}
-      <p class="mt-6 text-center text-sm text-slate-500">
-        <a href="/admin/login" class="font-semibold text-slate-700 hover:text-orange-700">Staff sign in</a>
-      </p>
+      {!ready && (
+        <p class="mt-6 text-center text-sm text-slate-500">
+          <a href="/admin/login" class="font-semibold text-slate-700 hover:text-orange-700">Staff email sign-in</a>
+        </p>
+      )}
     </section>
   </main>
 </Base>

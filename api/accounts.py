@@ -6,6 +6,7 @@ from psycopg.errors import UniqueViolation
 from api.admin import connection, require_admin
 from api.auth import expiry, new_token
 from api.whatsapp import (
+    _account,
     _column_ready,
     _configured,
     _guard,
@@ -15,6 +16,8 @@ from api.whatsapp import (
     indian_mobile,
     send_otp,
 )
+
+OWNER_PHONE = "918109462946"
 
 router = APIRouter(prefix="/api/account")
 admin_router = APIRouter(prefix="/api/admin/accounts")
@@ -40,11 +43,68 @@ def channel_problem(db):
         return str(exc.detail)
     if not _configured(settings):
         return "WhatsApp sign-in is not available yet."
+    account = _account(settings, db)
+    if account.get("tone") != "green":
+        return "WhatsApp sign-in is not available until the connection is green."
     if _template_status(settings) != "APPROVED":
-        return "WhatsApp sign-in is not available yet. The login template is still with Meta."
+        return "WhatsApp is connected. The login code template is still with Meta."
     if not _table_ready(db, "accounts"):
         return SQL
     return ""
+
+
+def _staff_row(db, phone, bind):
+    if not _column_ready(db, "staff", "phone"):
+        return None
+    with db.cursor() as cursor:
+        cursor.execute(
+            "SELECT id, name, role, is_active FROM staff WHERE phone = %s",
+            (phone,),
+        )
+        row = cursor.fetchone()
+        if row is not None:
+            if not row["is_active"]:
+                raise HTTPException(status_code=403, detail="This number's access is turned off.")
+            return row
+        if phone != OWNER_PHONE:
+            return None
+        if not bind:
+            return {"id": 0, "name": "Admin", "role": "admin", "is_active": True}
+        cursor.execute(
+            """
+            SELECT id, name, role
+            FROM staff
+            WHERE role = 'admin' AND is_active
+            ORDER BY id
+            LIMIT 1
+            """
+        )
+        admin = cursor.fetchone()
+        if admin is None:
+            raise HTTPException(status_code=503, detail="Create the first staff admin, then this number can open the dashboard.")
+        cursor.execute("UPDATE staff SET phone = %s WHERE id = %s", (OWNER_PHONE, admin["id"]))
+    try:
+        db.commit()
+    except UniqueViolation:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="That admin number is already saved on another staff account.")
+    with db.cursor() as cursor:
+        cursor.execute(
+            "SELECT id, name, role, is_active FROM staff WHERE phone = %s",
+            (OWNER_PHONE,),
+        )
+        return cursor.fetchone()
+
+
+def _staff_session(db, staff_id):
+    token = new_token()
+    with db.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO staff_sessions (token, staff_id, expires_at) VALUES (%s, %s, %s)",
+            (token, staff_id, expiry()),
+        )
+    db.commit()
+    return token
 
 
 def _find(db, phone):
@@ -108,11 +168,15 @@ def start(body: dict, db=Depends(connection)):
     phone = indian_mobile(body.get("phone"))
     if phone is None:
         raise HTTPException(status_code=400, detail="Enter a valid 10-digit mobile number.")
+    staff = _staff_row(db, phone, bind=False)
+    if staff is not None:
+        send_otp(db, phone, "login")
+        return {"step": "code", "phone": phone, "name": staff["name"], "kind": "staff"}
     row = _find(db, phone)
     if row is None:
         return {"step": "name", "phone": phone}
     send_otp(db, phone, "login")
-    return {"step": "code", "phone": phone, "name": row["name"]}
+    return {"step": "code", "phone": phone, "name": row["name"], "kind": "account"}
 
 
 @router.post("/code")
@@ -124,10 +188,14 @@ def send_code(body: dict, db=Depends(connection)):
     phone = indian_mobile(body.get("phone"))
     if phone is None:
         raise HTTPException(status_code=400, detail="Enter a valid 10-digit mobile number.")
+    staff = _staff_row(db, phone, bind=False)
+    if staff is not None:
+        send_otp(db, phone, "login")
+        return {"step": "code", "phone": phone, "name": staff["name"], "kind": "staff"}
     row = _find(db, phone)
     name = row["name"] if row else person_name(body.get("name"))
     send_otp(db, phone, "login")
-    return {"step": "code", "phone": phone, "name": name}
+    return {"step": "code", "phone": phone, "name": name, "kind": "account"}
 
 
 @router.post("/verify")
@@ -136,10 +204,17 @@ def verify(body: dict, db=Depends(connection)):
     phone = indian_mobile(body.get("phone"))
     if phone is None:
         raise HTTPException(status_code=400, detail="Enter a valid 10-digit mobile number.")
+    staff = _staff_row(db, phone, bind=False)
+    row = _find(db, phone)
+    if staff is None and row is None:
+        person_name(body.get("name"))
+    phone, _proof = accept_login_code(db, phone, body.get("code"))
+    staff = _staff_row(db, phone, bind=True)
+    if staff is not None:
+        token = _staff_session(db, staff["id"])
+        return {"token": token, "kind": "staff", "name": staff["name"], "role": staff["role"]}
     row = _find(db, phone)
     name = row["name"] if row else person_name(body.get("name"))
-    phone, _proof = accept_login_code(db, phone, body.get("code"))
-    row = _find(db, phone)
     if row is None:
         try:
             with db.cursor() as cursor:
@@ -155,7 +230,7 @@ def verify(body: dict, db=Depends(connection)):
             if row is None:
                 raise HTTPException(status_code=400, detail="That number could not be saved. Try the code again.")
     token = _open_session(db, row["id"])
-    return {"token": token, "account": _public(row)}
+    return {"token": token, "kind": "account", "account": _public(row)}
 
 
 @router.get("/me")

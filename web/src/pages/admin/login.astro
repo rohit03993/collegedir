@@ -28,6 +28,17 @@ try {
   error = err instanceof ApiError ? err.message : 'The admin is unavailable.';
 }
 
+let phoneLogin = false;
+if (!setup && ready) {
+  try {
+    const channel = await adminFetch<{ ready: boolean }>(undefined, '/api/account/status');
+    phoneLogin = channel.ready;
+  } catch {
+    phoneLogin = false;
+  }
+}
+if (phoneLogin) return Astro.redirect('/login');
+
 if (Astro.request.method === 'POST' && ready) {
   const form = await Astro.request.formData();
   const path = setup ? '/api/admin/setup' : '/api/admin/login';
