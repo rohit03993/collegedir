@@ -1,0 +1,101 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import PageTitle from '../../../components/PageTitle.astro';
+import WhatsAppNav from '../../../components/admin/WhatsAppNav.astro';
+import { ApiError } from '../../../lib/api';
+import { adminFetch, areaClass, fieldClass, tokenFrom } from '../../../lib/admin';
+
+const token = tokenFrom(Astro.cookies);
+if (!token) return Astro.redirect('/admin/login');
+
+interface User { name: string; role: string }
+interface Item { id: number; name: string; people: number; createdAt: string }
+
+let user: User;
+try {
+  user = await adminFetch<User>(token, '/api/admin/me');
+} catch {
+  return Astro.redirect('/admin/login');
+}
+if (user.role !== 'admin') return Astro.redirect('/admin');
+
+let items: Item[] = [];
+let error = '';
+let notice = '';
+
+async function load() {
+  const payload = await adminFetch<{ items: Item[] }>(token, '/api/admin/whatsapp/lists');
+  items = payload.items;
+}
+
+try {
+  await load();
+} catch (err) {
+  error = err instanceof ApiError ? err.message : 'Lists are unavailable.';
+}
+
+if (Astro.request.method === 'POST') {
+  error = '';
+  const form = await Astro.request.formData();
+  const intent = String(form.get('intent') || '');
+  try {
+    if (intent === 'create') {
+      const created = await adminFetch<{ people: number }>(token, '/api/admin/whatsapp/lists', {
+        method: 'POST',
+        body: JSON.stringify({ name: String(form.get('name') || ''), people: String(form.get('people') || '') }),
+      });
+      notice = `List saved with ${created.people} number${created.people === 1 ? '' : 's'}.`;
+      await load();
+    } else if (intent === 'delete') {
+      await adminFetch(token, '/api/admin/whatsapp/lists/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id: Number(form.get('id') || 0) }),
+      });
+      notice = 'List removed.';
+      await load();
+    }
+  } catch (err) {
+    error = err instanceof ApiError ? err.message : 'That action did not finish.';
+  }
+}
+---
+
+<Admin title="WhatsApp lists | Admin" user={user} section="whatsapp">
+  <PageTitle class="mb-6" title="Lists" description="These are the people a campaign can message. One person per line: a name and a mobile, or only the mobile." />
+  <WhatsAppNav current="/admin/whatsapp/lists" />
+  {notice && <p class="mb-4 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
+  {error && <p class="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+  <form method="post" class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+    <input type="hidden" name="intent" value="create" />
+    <label class="block text-sm font-medium">
+      List name
+      <input name="name" required maxlength="80" placeholder="JEE counselling, Lucknow" class:list={['mt-1', fieldClass]} />
+    </label>
+    <label class="mt-4 block text-sm font-medium">
+      People
+      <textarea name="people" rows="8" required placeholder={'Aarav Sharma, 9876543210\nPriya Singh, 9123456780\n9988776655'} class:list={['mt-1', areaClass]}></textarea>
+    </label>
+    <button type="submit" class="mt-4 h-11 rounded-xl bg-orange-500 px-4 text-sm font-semibold text-white">Save list</button>
+  </form>
+  <div class="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    {items.length === 0 ? (
+      <p class="px-4 py-8 text-sm text-slate-600">No lists yet.</p>
+    ) : (
+      <ul class="divide-y divide-slate-100">
+        {items.map((item) => (
+          <li class="flex items-center justify-between gap-3 px-4 py-3">
+            <div>
+              <p class="font-semibold text-slate-950">{item.name}</p>
+              <p class="text-sm text-slate-500">{item.people} number{item.people === 1 ? '' : 's'}</p>
+            </div>
+            <form method="post" onsubmit="return confirm('Remove this list?')">
+              <input type="hidden" name="intent" value="delete" />
+              <input type="hidden" name="id" value={item.id} />
+              <button type="submit" class="text-sm font-semibold text-red-700">Remove</button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+</Admin>

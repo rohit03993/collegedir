@@ -1,14 +1,15 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
 import PageTitle from '../../../components/PageTitle.astro';
+import WhatsAppNav from '../../../components/admin/WhatsAppNav.astro';
 import { ApiError } from '../../../lib/api';
-import { adminFetch, fieldClass, tokenFrom } from '../../../lib/admin';
+import { adminFetch, areaClass, fieldClass, tokenFrom } from '../../../lib/admin';
 
 const token = tokenFrom(Astro.cookies);
 if (!token) return Astro.redirect('/admin/login');
 
 interface User { name: string; role: string }
-interface Template { name: string; language: string; category: string; status: string; body: string }
+interface Template { name: string; language: string; category: string; status: string; body: string; variables: number }
 
 let user: User;
 try {
@@ -35,7 +36,8 @@ try {
   error = err instanceof ApiError ? err.message : 'Templates are unavailable.';
 }
 
-if (Astro.request.method === 'POST' && !error) {
+if (Astro.request.method === 'POST') {
+  error = '';
   const form = await Astro.request.formData();
   const intent = String(form.get('intent') || '');
   try {
@@ -43,9 +45,38 @@ if (Astro.request.method === 'POST' && !error) {
       const payload = await adminFetch<{ items: Template[] }>(token, '/api/admin/whatsapp/sync', { method: 'POST' });
       items = payload.items;
       notice = 'Synced from Meta.';
+    } else if (intent === 'login') {
+      const created = await adminFetch<{ status: string }>(token, '/api/admin/whatsapp/template', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'login_otp', language: 'en', category: 'AUTHENTICATION' }),
+      });
+      notice = `Login template submitted. Meta status: ${created.status}. Press Sync after Meta reviews it.`;
+      await load();
     } else if (intent === 'create') {
-      const created = await adminFetch<{ status: string }>(token, '/api/admin/whatsapp/template', { method: 'POST' });
-      notice = `Login template submitted. Meta status: ${created.status}.`;
+      const created = await adminFetch<{ name: string; status: string }>(token, '/api/admin/whatsapp/template', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: String(form.get('name') || ''),
+          language: String(form.get('language') || 'en'),
+          category: String(form.get('category') || ''),
+          header: String(form.get('header') || ''),
+          body: String(form.get('body') || ''),
+          footer: String(form.get('footer') || ''),
+          samples: String(form.get('samples') || ''),
+          buttonKind: String(form.get('buttonKind') || 'none'),
+          buttonText: String(form.get('buttonText') || ''),
+          buttonValue: String(form.get('buttonValue') || ''),
+          replies: String(form.get('replies') || ''),
+        }),
+      });
+      notice = `${created.name} submitted. Meta status: ${created.status}. Press Sync after Meta reviews it.`;
+      await load();
+    } else if (intent === 'delete') {
+      await adminFetch(token, '/api/admin/whatsapp/template/delete', {
+        method: 'POST',
+        body: JSON.stringify({ name: String(form.get('name') || '') }),
+      });
+      notice = 'Template removed from Meta.';
       await load();
     } else if (intent === 'test') {
       const sent = await adminFetch<{ message: string }>(token, '/api/admin/whatsapp/test', {
@@ -53,28 +84,123 @@ if (Astro.request.method === 'POST' && !error) {
         body: JSON.stringify({ phone: String(form.get('phone') || '') }),
       });
       notice = sent.message;
+    } else if (intent === 'send') {
+      const picked = String(form.get('template') || '');
+      const [template, language] = picked.split('::');
+      const sent = await adminFetch<{ message: string }>(token, '/api/admin/whatsapp/send', {
+        method: 'POST',
+        body: JSON.stringify({
+          phone: String(form.get('phone') || ''),
+          template,
+          language,
+          values: String(form.get('values') || ''),
+        }),
+      });
+      notice = sent.message;
     }
   } catch (err) {
     error = err instanceof ApiError ? err.message : 'That action did not finish.';
   }
 }
+
+const approved = items.filter((item) => item.status === 'APPROVED' && item.category !== 'AUTHENTICATION');
+
+function statusClass(status: string) {
+  if (status === 'APPROVED') return 'bg-emerald-100 text-emerald-800';
+  if (status === 'PENDING') return 'bg-amber-100 text-amber-900';
+  if (status === 'REJECTED') return 'bg-red-100 text-red-800';
+  return 'bg-slate-100 text-slate-600';
+}
 ---
 
 <Admin title="WhatsApp templates | Admin" user={user} section="whatsapp">
-  <a href="/admin/whatsapp" class="text-sm font-semibold text-orange-700 hover:text-orange-800">WhatsApp</a>
-  <PageTitle class="mb-6 mt-2" title="Templates" description="These are the messages Meta allows this number to send. The login code uses an Authentication template." />
+  <PageTitle class="mb-6" title="Templates" description="Meta has to approve a template before it can start a chat. Use {{1}} and {{2}} where a name or a detail should change. Authentication is only for the login code." />
+  <WhatsAppNav current="/admin/whatsapp/templates" />
   {notice && <p class="mb-4 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
   {error && <p class="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
-  <div class="flex flex-wrap gap-2">
+
+  <form method="post" class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+    <input type="hidden" name="intent" value="create" />
+    <h2 class="text-lg font-semibold text-slate-950">New template</h2>
+    <div class="mt-4 grid gap-4 sm:grid-cols-3">
+      <label class="block text-sm font-medium">
+        Name
+        <input name="name" required maxlength="41" placeholder="admission_update" class:list={['mt-1', fieldClass]} />
+        <span class="mt-1 block text-xs font-normal text-slate-500">Lowercase letters, numbers, underscores.</span>
+      </label>
+      <label class="block text-sm font-medium">
+        Language
+        <select name="language" class:list={['mt-1', fieldClass]}>
+          <option value="en">English</option>
+          <option value="en_US">English (US)</option>
+          <option value="hi">Hindi</option>
+        </select>
+      </label>
+      <label class="block text-sm font-medium">
+        Category
+        <select name="category" class:list={['mt-1', fieldClass]}>
+          <option value="UTILITY">Utility</option>
+          <option value="MARKETING">Marketing</option>
+          <option value="AUTHENTICATION">Authentication</option>
+        </select>
+      </label>
+    </div>
+    <label class="mt-4 block text-sm font-medium">
+      Header
+      <input name="header" maxlength="60" placeholder="Optional title" class:list={['mt-1', fieldClass]} />
+    </label>
+    <label class="mt-4 block text-sm font-medium">
+      Message
+      <textarea name="body" rows="5" placeholder="Hello {{1}}, your counselling slot is {{2}}. Reply to this message if you need a change." class:list={['mt-1', areaClass]}></textarea>
+      <span class="mt-1 block text-xs font-normal text-slate-500">Leave this blank for an Authentication template. Meta writes that layout itself. A variable cannot be the first or last thing in the message.</span>
+    </label>
+    <label class="mt-4 block text-sm font-medium">
+      Samples
+      <input name="samples" placeholder="Aarav, 14 May" class:list={['mt-1', fieldClass]} />
+      <span class="mt-1 block text-xs font-normal text-slate-500">One sample for each {'{{n}}'}, in order, separated by commas. Meta uses these while reviewing.</span>
+    </label>
+    <label class="mt-4 block text-sm font-medium">
+      Footer
+      <input name="footer" maxlength="60" placeholder="Optional line under the message" class:list={['mt-1', fieldClass]} />
+    </label>
+    <div class="mt-4 grid gap-4 sm:grid-cols-3">
+      <label class="block text-sm font-medium">
+        Button
+        <select name="buttonKind" class:list={['mt-1', fieldClass]}>
+          <option value="none">None</option>
+          <option value="replies">Quick replies</option>
+          <option value="url">Website link</option>
+          <option value="phone">Call button</option>
+        </select>
+      </label>
+      <label class="block text-sm font-medium">
+        Button label
+        <input name="buttonText" maxlength="25" placeholder="Open site" class:list={['mt-1', fieldClass]} />
+      </label>
+      <label class="block text-sm font-medium">
+        Link or mobile
+        <input name="buttonValue" placeholder="https://admissionsetu.co.in" class:list={['mt-1', fieldClass]} />
+      </label>
+    </div>
+    <label class="mt-4 block text-sm font-medium">
+      Quick replies
+      <textarea name="replies" rows="3" placeholder={'Yes\nNo\nCall me'} class:list={['mt-1', areaClass]}></textarea>
+      <span class="mt-1 block text-xs font-normal text-slate-500">Used only when Button is Quick replies. One reply per line, up to three, 25 characters each.</span>
+    </label>
+    <button type="submit" class="mt-4 h-11 rounded-xl bg-orange-500 px-4 text-sm font-semibold text-white">Submit to Meta</button>
+  </form>
+
+  <div class="mt-4 flex flex-wrap gap-2">
     <form method="post">
       <input type="hidden" name="intent" value="sync" />
-      <button type="submit" class="h-11 rounded-xl bg-orange-500 px-4 text-sm font-semibold text-white">Sync from Meta</button>
+      <button type="submit" class="h-11 rounded-xl bg-slate-950 px-4 text-sm font-semibold text-white">Sync from Meta</button>
     </form>
     <form method="post">
-      <input type="hidden" name="intent" value="create" />
+      <input type="hidden" name="intent" value="login" />
       <button type="submit" class="h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold">Create login template</button>
     </form>
   </div>
+
   {items.length === 0 ? (
     <p class="mt-4 rounded-2xl border border-slate-200 bg-white px-4 py-8 text-sm text-slate-600">No templates synced yet. Save the connection, then sync.</p>
   ) : (
@@ -85,6 +211,7 @@ if (Astro.request.method === 'POST' && !error) {
             <th class="px-4 py-3 font-semibold">Template</th>
             <th class="px-4 py-3 font-semibold">Category</th>
             <th class="px-4 py-3 font-semibold">Status</th>
+            <th class="px-4 py-3 font-semibold"></th>
           </tr>
         </thead>
         <tbody>
@@ -92,11 +219,18 @@ if (Astro.request.method === 'POST' && !error) {
             <tr class="border-b border-slate-100 last:border-0">
               <td class="px-4 py-3">
                 <p class="font-semibold text-slate-950">{item.name}{item.name === loginTemplate ? ' · login code' : ''}</p>
-                <p class="text-xs text-slate-500">{item.language}{item.body ? ` · ${item.body}` : ''}</p>
+                <p class="text-xs text-slate-500">{item.language}{item.variables ? ` · ${item.variables} variable${item.variables === 1 ? '' : 's'}` : ''}{item.body ? ` · ${item.body}` : ''}</p>
               </td>
               <td class="px-4 py-3 text-slate-600">{item.category || '—'}</td>
               <td class="px-4 py-3">
-                <span class:list={['rounded-full px-2 py-0.5 text-xs font-semibold', item.status === 'APPROVED' ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600']}>{item.status || 'Unknown'}</span>
+                <span class:list={['rounded-full px-2 py-0.5 text-xs font-semibold', statusClass(item.status)]}>{item.status || 'Unknown'}</span>
+              </td>
+              <td class="px-4 py-3 text-right">
+                <form method="post" onsubmit="return confirm('Remove this template from Meta?')">
+                  <input type="hidden" name="intent" value="delete" />
+                  <input type="hidden" name="name" value={item.name} />
+                  <button type="submit" class="text-sm font-semibold text-red-700">Remove</button>
+                </form>
               </td>
             </tr>
           ))}
@@ -104,10 +238,36 @@ if (Astro.request.method === 'POST' && !error) {
       </table>
     </div>
   )}
+
+  {approved.length > 0 && (
+    <form method="post" class="mt-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+      <input type="hidden" name="intent" value="send" />
+      <h2 class="text-lg font-semibold text-slate-950">Send one approved template</h2>
+      <div class="mt-4 grid gap-4 sm:grid-cols-2">
+        <label class="block text-sm font-medium">
+          Template
+          <select name="template" class:list={['mt-1', fieldClass]}>
+            {approved.map((item) => <option value={`${item.name}::${item.language}`}>{item.name} · {item.language}</option>)}
+          </select>
+        </label>
+        <label class="block text-sm font-medium">
+          Mobile number
+          <input name="phone" inputmode="numeric" autocomplete="off" placeholder="10-digit mobile" required class:list={['mt-1', fieldClass]} />
+        </label>
+      </div>
+      <label class="mt-4 block text-sm font-medium">
+        Values
+        <textarea name="values" rows="3" placeholder={'Aarav\n14 May'} class:list={['mt-1', areaClass]}></textarea>
+        <span class="mt-1 block text-xs font-normal text-slate-500">One value per line, in the order {'{{1}}'}, {'{{2}}'}. Leave this blank when the message has no variables.</span>
+      </label>
+      <button type="submit" class="mt-4 h-11 rounded-xl bg-orange-500 px-4 text-sm font-semibold text-white">Send template</button>
+    </form>
+  )}
+
   <form method="post" class="mt-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
     <input type="hidden" name="intent" value="test" />
     <h2 class="text-lg font-semibold text-slate-950">Send a login code</h2>
-    <p class="mt-1 text-sm text-slate-500">Uses the approved login template. The code arrives on WhatsApp.</p>
+    <p class="mt-1 text-sm text-slate-500">Uses the approved login template. The code is created here and is not stored as readable text.</p>
     <div class="mt-4 flex flex-wrap items-end gap-3">
       <label class="block text-sm font-medium">
         Mobile number

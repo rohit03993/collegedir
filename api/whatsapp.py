@@ -1,4 +1,4 @@
-"""WhatsApp Cloud API: one number, used only to send a login code."""
+"""WhatsApp Cloud API for Admission Setu: login codes, templates, lists, and the inbox."""
 
 import hashlib
 import hmac
@@ -8,9 +8,10 @@ import secrets
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 
 from api.admin import connection, require_admin
@@ -89,14 +90,14 @@ def message_payload(phone, code, template, language, include_button):
     }
 
 
-def graph(method, path, token, payload=None):
+def graph(method, path, token, payload=None, timeout=20):
     data = None if payload is None else json.dumps(payload).encode()
     request = urllib.request.Request(f"{GRAPH}/{path.lstrip('/')}", data=data, method=method)
     request.add_header("Authorization", f"Bearer {token}")
     if data is not None:
         request.add_header("Content-Type", "application/json")
     try:
-        with urllib.request.urlopen(request, timeout=8) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             raw = response.read()
             return response.status, json.loads(raw.decode() or "{}")
     except urllib.error.HTTPError as exc:
@@ -129,6 +130,119 @@ def _table_ready(db, name):
     with db.cursor() as cursor:
         cursor.execute("SELECT to_regclass(%s) AS name", (f"public.{name}",))
         return bool(cursor.fetchone()["name"])
+
+
+def _column_ready(db, table, column):
+    with db.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = %s AND column_name = %s
+            """,
+            (table, column),
+        )
+        return cursor.fetchone() is not None
+
+
+def placeholder_order(text):
+    seen = []
+    for number in re.findall(r"\{\{\s*(\d+)\s*\}\}", text or ""):
+        index = int(number)
+        if index not in seen:
+            seen.append(index)
+    return seen
+
+
+def _sample_list(value):
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if str(item).strip()]
+    return [part.strip() for part in re.split(r"[\n,]", str(value or "")) if part.strip()]
+
+
+def _buttons(body):
+    kind = str(body.get("buttonKind") or "none").strip().lower()
+    if kind in ("", "none"):
+        return []
+    if kind == "replies":
+        labels = [line.strip() for line in str(body.get("replies") or "").splitlines() if line.strip()][:3]
+        if not labels:
+            raise HTTPException(status_code=400, detail="Write at least one quick reply, one per line.")
+        buttons = []
+        for label in labels:
+            if len(label) > 25:
+                raise HTTPException(status_code=400, detail="A quick reply is 25 characters or fewer.")
+            buttons.append({"type": "QUICK_REPLY", "text": label})
+        return buttons
+    text = str(body.get("buttonText") or "").strip()
+    if not text or len(text) > 25:
+        raise HTTPException(status_code=400, detail="The button label is required and must be 25 characters or fewer.")
+    if kind == "url":
+        url = str(body.get("buttonValue") or "").strip()
+        if not url.startswith("https://") or "{{" in url:
+            raise HTTPException(status_code=400, detail="The button link must start with https:// and must not contain a variable.")
+        return [{"type": "URL", "text": text, "url": url}]
+    if kind == "phone":
+        phone = indian_mobile(body.get("buttonValue"))
+        if phone is None:
+            raise HTTPException(status_code=400, detail="The call button needs an Indian mobile number.")
+        return [{"type": "PHONE_NUMBER", "text": text, "phone_number": f"+{phone}"}]
+    raise HTTPException(status_code=400, detail="Choose a button type.")
+
+
+def custom_template_payload(body):
+    name = re.sub(r"[^a-z0-9_]", "", re.sub(r"\s+", "_", str(body.get("name") or "").strip().lower()))
+    language = str(body.get("language") or "en").strip()
+    category = str(body.get("category") or "").strip().upper()
+    if category not in {"MARKETING", "UTILITY", "AUTHENTICATION"}:
+        raise HTTPException(status_code=400, detail="Choose Marketing, Utility, or Authentication.")
+    if not TEMPLATE_NAME.fullmatch(name) or len(name) < 3:
+        raise HTTPException(status_code=400, detail="The template name must be at least 3 characters: lowercase letters, numbers, and underscores.")
+    if language not in {"en", "en_US", "hi"}:
+        raise HTTPException(status_code=400, detail="Choose English, English (US), or Hindi.")
+    if category == "AUTHENTICATION":
+        return template_payload(name, language)
+    text = str(body.get("body") or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Write the message.")
+    if len(text) > 1024:
+        raise HTTPException(status_code=400, detail="The message must be 1024 characters or fewer.")
+    if re.search(r"\{\{\s*[A-Za-z_]", text):
+        raise HTTPException(status_code=400, detail="Use numbered placeholders such as {{1}} and {{2}}.")
+    if re.match(r"^\{\{\s*\d+\s*\}\}", text) or re.search(r"\{\{\s*\d+\s*\}\}\s*$", text):
+        raise HTTPException(status_code=400, detail="Add words before the first {{n}} and after the last one. Meta rejects a variable at the start or the end.")
+    order = placeholder_order(text)
+    samples = _sample_list(body.get("samples"))
+    if len(samples) < len(order):
+        raise HTTPException(status_code=400, detail=f"This message has {len(order)} variable(s). Add that many sample words, separated by commas.")
+    components = []
+    header = str(body.get("header") or "").strip()
+    footer = str(body.get("footer") or "").strip()
+    if header:
+        if len(header) > 60 or "{{" in header:
+            raise HTTPException(status_code=400, detail="The header is plain text, up to 60 characters, with no variables.")
+        components.append({"type": "HEADER", "format": "TEXT", "text": header})
+    body_component = {"type": "BODY", "text": text}
+    if order:
+        body_component["example"] = {"body_text": [samples[: len(order)]]}
+    components.append(body_component)
+    if footer:
+        if len(footer) > 60 or "{{" in footer:
+            raise HTTPException(status_code=400, detail="The footer is plain text, up to 60 characters, with no variables.")
+        components.append({"type": "FOOTER", "text": footer})
+    buttons = _buttons(body)
+    if buttons:
+        components.append({"type": "BUTTONS", "buttons": buttons})
+    payload = {
+        "name": name,
+        "language": language,
+        "category": category,
+        "allow_category_change": True,
+        "components": components,
+    }
+    if order:
+        payload["parameter_format"] = "positional"
+    return payload
 
 
 def _template_body(components):
@@ -214,17 +328,90 @@ def _public_settings(settings, account, template_status):
     }
 
 
-def _account(settings):
+def _people_today(db):
+    if not _table_ready(db, "whatsapp_messages"):
+        return 0
+    with db.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT COUNT(DISTINCT phone)::int AS people
+            FROM whatsapp_messages
+            WHERE direction = 'out'
+              AND template_name <> ''
+              AND status <> 'failed'
+              AND created_at > now() - interval '24 hours'
+            """
+        )
+        return cursor.fetchone()["people"]
+
+
+def _account(settings, db):
+    empty = {
+        "ok": False,
+        "name": "",
+        "number": "",
+        "error": "Add the phone number ID and the access token.",
+        "tone": "red",
+        "label": "Disconnected",
+        "quality": "",
+        "qualityLabel": "",
+        "limitLabel": "",
+        "people": 0,
+    }
     if not settings["phone_number_id"] or not settings["access_token"]:
-        return {"ok": False, "name": "", "number": "", "error": "Add the phone number ID and the access token."}
-    status, payload = graph("GET", f"{settings['phone_number_id']}?fields=display_phone_number,verified_name", settings["access_token"])
+        return empty
+    fields = "display_phone_number,verified_name,quality_rating,status,whatsapp_business_manager_messaging_limit"
+    status, payload = graph("GET", f"{settings['phone_number_id']}?fields={fields}", settings["access_token"])
     if status != 200:
-        return {"ok": False, "name": "", "number": "", "error": meta_error(payload)}
+        status, payload = graph(
+            "GET",
+            f"{settings['phone_number_id']}?fields=display_phone_number,verified_name,quality_rating,status",
+            settings["access_token"],
+        )
+    if status != 200:
+        empty["error"] = meta_error(payload)
+        return empty
+    quality = str(payload.get("quality_rating") or "").upper()
+    limit = str(payload.get("whatsapp_business_manager_messaging_limit") or "").upper()
+    phone_status = str(payload.get("status") or "").upper()
+    quality_labels = {"GREEN": "Good", "YELLOW": "Falling", "RED": "Poor"}
+    limit_labels = {
+        "TIER_50": "50 people in 24 hours",
+        "TIER_250": "250 people in 24 hours",
+        "TIER_1K": "1,000 people in 24 hours",
+        "TIER_2K": "2,000 people in 24 hours",
+        "TIER_10K": "10,000 people in 24 hours",
+        "TIER_100K": "100,000 people in 24 hours",
+        "TIER_UNLIMITED": "Unlimited",
+    }
+    status_labels = {
+        "CONNECTED": "Connected",
+        "FLAGGED": "Flagged",
+        "RESTRICTED": "Restricted",
+        "BANNED": "Banned",
+        "RATE_LIMITED": "Rate limited",
+        "PENDING": "Pending",
+        "UNVERIFIED": "Not verified",
+        "DISCONNECTED": "Disconnected",
+    }
+    label = status_labels.get(phone_status, "Connected")
+    if phone_status in {"BANNED", "RESTRICTED", "DISCONNECTED"} or quality == "RED":
+        tone = "red"
+    elif phone_status in {"FLAGGED", "RATE_LIMITED", "PENDING", "UNVERIFIED"} or quality == "YELLOW":
+        tone = "amber"
+    else:
+        tone = "green"
     return {
         "ok": True,
         "name": str(payload.get("verified_name") or ""),
         "number": str(payload.get("display_phone_number") or ""),
         "error": "",
+        "tone": tone,
+        "label": label,
+        "quality": quality,
+        "qualityLabel": quality_labels.get(quality, "Not rated yet"),
+        "limitLabel": limit_labels.get(limit, ""),
+        "people": _people_today(db),
     }
 
 
@@ -262,7 +449,7 @@ def _guard(db):
 def read_settings(staff=Depends(require_admin), db=Depends(connection)):
     del staff
     settings = _guard(db)
-    return _public_settings(settings, _account(settings), _template_status(settings))
+    return _public_settings(settings, _account(settings, db), _template_status(settings))
 
 
 @admin_router.put("")
@@ -312,24 +499,39 @@ def save_settings(body: dict, staff=Depends(require_admin), db=Depends(connectio
         )
     db.commit()
     saved = _load(db)
-    return _public_settings(saved, _account(saved), _template_status(saved))
+    return _public_settings(saved, _account(saved, db), _template_status(saved))
 
 
 @admin_router.post("/template")
-def create_template(staff=Depends(require_admin), db=Depends(connection)):
+def create_template(body: Optional[dict] = Body(default=None), staff=Depends(require_admin), db=Depends(connection)):
     del staff
+    body = body or {}
     settings = _guard(db)
     if not settings["waba_id"] or not settings["access_token"]:
         raise HTTPException(status_code=400, detail="Save the WhatsApp business account ID and the access token first.")
-    status, payload = graph(
+    if body.get("category") or body.get("name"):
+        payload = custom_template_payload(body)
+    else:
+        payload = template_payload(settings["template_name"], settings["template_language"])
+    status, result = graph(
         "POST",
         f"{settings['waba_id']}/message_templates",
         settings["access_token"],
-        template_payload(settings["template_name"], settings["template_language"]),
+        payload,
     )
     if status not in (200, 201):
-        raise HTTPException(status_code=400, detail=meta_error(payload))
-    return {"ok": True, "status": str(payload.get("status") or "PENDING"), "id": str(payload.get("id") or "")}
+        raise HTTPException(status_code=400, detail=meta_error(result))
+    if _table_ready(db, "whatsapp_templates"):
+        try:
+            sync_templates(None, db)
+        except HTTPException:
+            pass
+    return {
+        "ok": True,
+        "status": str(result.get("status") or "PENDING"),
+        "name": payload["name"],
+        "id": str(result.get("id") or ""),
+    }
 
 
 @admin_router.get("/templates")
@@ -356,6 +558,7 @@ def list_templates(staff=Depends(require_admin), db=Depends(connection)):
                 "category": row["category"],
                 "status": row["status"],
                 "body": row["body"],
+                "variables": len(placeholder_order(row["body"])),
             }
             for row in rows
         ],
@@ -377,31 +580,49 @@ def sync_templates(staff=Depends(require_admin), db=Depends(connection)):
     )
     if status != 200:
         raise HTTPException(status_code=400, detail=meta_error(payload))
+    keep_components = _column_ready(db, "whatsapp_templates", "components")
     with db.cursor() as cursor:
         for item in payload.get("data") or []:
             name = str(item.get("name") or "").strip()
             if not name:
                 continue
-            cursor.execute(
-                """
-                INSERT INTO whatsapp_templates (meta_id, name, language, category, status, body, synced_at)
-                VALUES (%s, %s, %s, %s, %s, %s, now())
-                ON CONFLICT (name, language) DO UPDATE SET
-                    meta_id = EXCLUDED.meta_id,
-                    category = EXCLUDED.category,
-                    status = EXCLUDED.status,
-                    body = EXCLUDED.body,
-                    synced_at = now()
-                """,
-                (
-                    str(item.get("id") or ""),
-                    name,
-                    str(item.get("language") or "en"),
-                    str(item.get("category") or ""),
-                    str(item.get("status") or ""),
-                    _template_body(item.get("components")),
-                ),
+            values = (
+                str(item.get("id") or ""),
+                name,
+                str(item.get("language") or "en"),
+                str(item.get("category") or ""),
+                str(item.get("status") or ""),
+                _template_body(item.get("components")),
             )
+            if keep_components:
+                cursor.execute(
+                    """
+                    INSERT INTO whatsapp_templates (meta_id, name, language, category, status, body, components, synced_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, now())
+                    ON CONFLICT (name, language) DO UPDATE SET
+                        meta_id = EXCLUDED.meta_id,
+                        category = EXCLUDED.category,
+                        status = EXCLUDED.status,
+                        body = EXCLUDED.body,
+                        components = EXCLUDED.components,
+                        synced_at = now()
+                    """,
+                    (*values, json.dumps(item.get("components") or [])),
+                )
+            else:
+                cursor.execute(
+                    """
+                    INSERT INTO whatsapp_templates (meta_id, name, language, category, status, body, synced_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, now())
+                    ON CONFLICT (name, language) DO UPDATE SET
+                        meta_id = EXCLUDED.meta_id,
+                        category = EXCLUDED.category,
+                        status = EXCLUDED.status,
+                        body = EXCLUDED.body,
+                        synced_at = now()
+                    """,
+                    values,
+                )
     db.commit()
     return list_templates(None, db)
 
@@ -413,7 +634,29 @@ def read_inbox(phone: str = Query(default=""), staff=Depends(require_admin), db=
     if not _table_ready(db, "whatsapp_messages"):
         raise HTTPException(status_code=503, detail="Apply db/whatsapp_desk.sql to admission_setu1, then restart the API.")
     chosen = indian_mobile(phone) if phone else ""
+    names = {}
+    templates = []
     with db.cursor() as cursor:
+        if _table_ready(db, "whatsapp_list_members"):
+            cursor.execute(
+                """
+                SELECT DISTINCT ON (phone) phone, name
+                FROM whatsapp_list_members
+                WHERE name <> ''
+                ORDER BY phone, id DESC
+                """
+            )
+            names = {row["phone"]: row["name"] for row in cursor.fetchall()}
+        if _table_ready(db, "whatsapp_templates"):
+            cursor.execute(
+                """
+                SELECT name, language, category, body
+                FROM whatsapp_templates
+                WHERE status = 'APPROVED' AND category <> 'AUTHENTICATION'
+                ORDER BY name, language
+                """
+            )
+            templates = cursor.fetchall()
         cursor.execute(
             """
             SELECT DISTINCT ON (phone) phone, body, direction, created_at
@@ -452,11 +695,22 @@ def read_inbox(phone: str = Query(default=""), staff=Depends(require_admin), db=
         "threads": [
             {
                 "phone": row["phone"],
+                "name": names.get(row["phone"], ""),
                 "preview": row["body"],
                 "direction": row["direction"],
                 "at": row["created_at"].isoformat(),
             }
             for row in threads
+        ],
+        "templates": [
+            {
+                "name": row["name"],
+                "language": row["language"],
+                "category": row["category"],
+                "body": row["body"],
+                "variables": len(placeholder_order(row["body"])),
+            }
+            for row in templates
         ],
         "messages": [
             {
@@ -602,6 +856,10 @@ async def receive_webhook(request: Request, db=Depends(connection)):
                 message_id = str(item.get("id") or "")
                 delivery = str(item.get("status") or "")
                 if message_id and delivery:
+                    errors = item.get("errors") or []
+                    error_text = ""
+                    if errors and isinstance(errors[0], dict):
+                        error_text = str(errors[0].get("title") or errors[0].get("message") or "")
                     with db.cursor() as cursor:
                         cursor.execute(
                             "UPDATE whatsapp_otp SET delivery = %s WHERE message_id = %s",
@@ -611,6 +869,16 @@ async def receive_webhook(request: Request, db=Depends(connection)):
                             cursor.execute(
                                 "UPDATE whatsapp_messages SET status = %s WHERE message_id = %s",
                                 (delivery[:40], message_id),
+                            )
+                        if _table_ready(db, "whatsapp_campaign_recipients"):
+                            cursor.execute(
+                                """
+                                UPDATE whatsapp_campaign_recipients
+                                SET status = %s,
+                                    error = CASE WHEN %s = '' THEN error ELSE %s END
+                                WHERE message_id = %s
+                                """,
+                                (delivery[:40], error_text[:300], error_text[:300], message_id),
                             )
             for item in value.get("messages") or []:
                 phone = indian_mobile(item.get("from"))

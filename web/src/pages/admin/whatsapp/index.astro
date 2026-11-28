@@ -1,12 +1,20 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
 import PageTitle from '../../../components/PageTitle.astro';
+import WhatsAppNav from '../../../components/admin/WhatsAppNav.astro';
+import WhatsAppStatus from '../../../components/admin/WhatsAppStatus.astro';
+import { ApiError } from '../../../lib/api';
 import { adminFetch, tokenFrom } from '../../../lib/admin';
 
 const token = tokenFrom(Astro.cookies);
 if (!token) return Astro.redirect('/admin/login');
 
 interface User { name: string; role: string }
+interface Account {
+  ok: boolean; name: string; number: string; error: string;
+  tone?: string; label?: string; qualityLabel?: string; limitLabel?: string; people?: number;
+}
+
 let user: User;
 try {
   user = await adminFetch<User>(token, '/api/admin/me');
@@ -15,17 +23,32 @@ try {
 }
 if (user.role !== 'admin') return Astro.redirect('/admin');
 
+let account: Account = { ok: false, name: '', number: '', error: 'The connection could not be checked.', tone: 'red', label: 'Disconnected' };
+let error = '';
+try {
+  const settings = await adminFetch<{ account: Account }>(token, '/api/admin/whatsapp');
+  account = settings.account;
+} catch (err) {
+  error = err instanceof ApiError ? err.message : 'The connection could not be checked.';
+}
+
 const cards = [
-  { href: '/admin/whatsapp/connection', title: 'Connection', note: 'The number, the token, and the webhook from Meta.' },
-  { href: '/admin/whatsapp/templates', title: 'Templates', note: 'Messages Meta has approved, including the login code.' },
-  { href: '/admin/whatsapp/inbox', title: 'Inbox', note: 'Replies from people who message this number.' },
+  { href: '/admin/whatsapp/inbox', title: 'Inbox', note: 'Read replies and answer in a chat, the way WhatsApp does.' },
+  { href: '/admin/whatsapp/templates', title: 'Templates', note: 'Write Marketing, Utility, or Authentication messages and submit them to Meta.' },
+  { href: '/admin/whatsapp/lists', title: 'Lists', note: 'Save names and mobile numbers for a campaign.' },
+  { href: '/admin/whatsapp/campaigns', title: 'Campaigns', note: 'Send one approved template to a whole list, and watch each number.' },
+  { href: '/admin/whatsapp/usage', title: 'Usage', note: 'Messages from the last 30 days and the estimated Meta charge.' },
+  { href: '/admin/whatsapp/connection', title: 'Connection', note: 'The number, the token, and the webhook Meta calls.' },
 ];
 ---
 
 <Admin title="WhatsApp | Admin" user={user} section="whatsapp">
   <a href="/admin/settings" class="text-sm font-semibold text-orange-700 hover:text-orange-800">Settings</a>
-  <PageTitle class="mb-6 mt-2" title="WhatsApp" description="This site’s own number. It is separate from the school WhatsApp." />
-  <div class="grid gap-3 sm:grid-cols-3">
+  <PageTitle class="mb-6 mt-2" title="WhatsApp" description="This site’s own number. Fees, attendance, homework, and birthdays stay in the school CRM." />
+  <WhatsAppNav current="/admin/whatsapp" />
+  {error && <p class="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+  <WhatsAppStatus account={account} />
+  <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
     {cards.map((card) => (
       <a href={card.href} class="block rounded-2xl border border-slate-200 bg-white px-5 py-5 hover:border-orange-300">
         <h2 class="text-lg font-semibold text-slate-950">{card.title}</h2>

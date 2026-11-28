@@ -8,9 +8,10 @@ interface Props {
   title: string;
   user: { name: string; role: string };
   section: 'dashboard' | 'colleges' | 'settings' | 'team' | 'brand' | 'whatsapp';
+  wide?: boolean;
 }
 
-const { title, user, section } = Astro.props;
+const { title, user, section, wide = false } = Astro.props;
 const brand = brandState();
 const links = [
   ['dashboard', '/admin', 'Dashboard'],
@@ -65,7 +66,7 @@ const item = 'flex min-h-11 shrink-0 items-center rounded-xl px-3 text-sm font-s
             <button type="submit" class="rounded-full border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-orange-300">Sign out</button>
           </form>
         </header>
-        <main class="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        <main class:list={[wide ? 'min-w-0' : 'mx-auto max-w-6xl px-4 py-6 sm:px-6']}>
           <slot />
         </main>
       </div>

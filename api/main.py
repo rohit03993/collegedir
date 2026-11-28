@@ -3,6 +3,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from api.admin import router as admin_router
 from api.whatsapp import admin_router as whatsapp_admin_router
 from api.whatsapp import hook_router, otp_router
+import api.whatsapp_desk  # noqa: F401  registers lists, campaigns, and usage
 from api.catalogue import apply_photos, college_payload, home_payload
 from api.content import (
     article_detail,

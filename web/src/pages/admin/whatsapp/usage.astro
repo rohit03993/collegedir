@@ -1,0 +1,89 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import PageTitle from '../../../components/PageTitle.astro';
+import WhatsAppNav from '../../../components/admin/WhatsAppNav.astro';
+import { ApiError } from '../../../lib/api';
+import { adminFetch, tokenFrom } from '../../../lib/admin';
+import { rupees } from '../../../lib/whatsapp';
+
+const token = tokenFrom(Astro.cookies);
+if (!token) return Astro.redirect('/admin/login');
+
+interface User { name: string; role: string }
+interface Row { category: string; total: number; rate: number; amount: number }
+interface Usage {
+  sent: number; delivered: number; read: number; failed: number; inbound: number; estimate: number; items: Row[];
+}
+
+let user: User;
+try {
+  user = await adminFetch<User>(token, '/api/admin/me');
+} catch {
+  return Astro.redirect('/admin/login');
+}
+if (user.role !== 'admin') return Astro.redirect('/admin');
+
+let usage: Usage | null = null;
+let error = '';
+try {
+  usage = await adminFetch<Usage>(token, '/api/admin/whatsapp/usage');
+} catch (err) {
+  error = err instanceof ApiError ? err.message : 'Usage is unavailable.';
+}
+
+const cards = usage
+  ? [
+      ['Sent', usage.sent],
+      ['Delivered', usage.delivered],
+      ['Read', usage.read],
+      ['Failed', usage.failed],
+      ['Received', usage.inbound],
+    ]
+  : [];
+---
+
+<Admin title="WhatsApp usage | Admin" user={user} section="whatsapp">
+  <PageTitle class="mb-6" title="Usage" description="The last 30 days, counted from messages stored here. The rupee figures are India’s published estimates. The amount Meta charges is on the WhatsApp Business account." />
+  <WhatsAppNav current="/admin/whatsapp/usage" />
+  {error && <p class="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+  {usage && (
+    <>
+      <div class="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {cards.map(([label, value]) => (
+          <article class="rounded-2xl border border-slate-200 bg-white px-4 py-4">
+            <p class="text-2xl font-semibold text-slate-950">{value}</p>
+            <p class="mt-1 text-sm text-slate-500">{label}</p>
+          </article>
+        ))}
+      </div>
+      <section class="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+          <h2 class="font-semibold text-slate-950">Estimated charge</h2>
+          <p class="text-lg font-semibold text-slate-950">{rupees(usage.estimate)}</p>
+        </div>
+        {usage.items.length === 0 ? (
+          <p class="px-4 py-8 text-sm text-slate-600">No outbound messages in the last 30 days.</p>
+        ) : (
+          <table class="w-full text-left text-sm">
+            <thead class="text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th class="px-4 py-2 font-semibold">Category</th>
+                <th class="px-4 py-2 font-semibold">Messages</th>
+                <th class="px-4 py-2 font-semibold">Estimate</th>
+              </tr>
+            </thead>
+            <tbody>
+              {usage.items.map((item) => (
+                <tr class="border-t border-slate-100">
+                  <td class="px-4 py-2 font-medium text-slate-950">{item.category === 'SERVICE' ? 'Service reply' : item.category}</td>
+                  <td class="px-4 py-2 text-slate-600">{item.total}</td>
+                  <td class="px-4 py-2 text-slate-600">{item.rate ? `${rupees(item.rate)} × ${item.total} = ${rupees(item.amount)}` : 'Free'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </>
+  )}
+</Admin>

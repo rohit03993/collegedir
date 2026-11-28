@@ -1,6 +1,6 @@
 # WhatsApp for Admission Setu
 
-The first build is login codes only. This site uses its own WhatsApp number. It does not send campaigns, run an inbox, or use the school number.
+The desk on this site is for its own WhatsApp number: connection health, templates, lists, campaigns, the inbox, and a 30-day usage estimate. Login codes stay on the Authentication template.
 
 Staff still sign in to `/admin` with email and password. A student login does not exist yet. The send and verify calls are ready for that login:
 
@@ -11,7 +11,7 @@ The code is 4 digits, expires in 5 minutes, and is stored only as a hash. Metaâ€
 
 Setup lives under `/admin/whatsapp`: Connection, Templates, and Inbox. The admin pastes the Meta values on Connection. Nothing for WhatsApp goes in `.env`. The tables are in `db/whatsapp.sql` and `db/whatsapp_desk.sql`.
 
-The rest of this document is the full WhatsApp desk from the school CRM. It is the reference if bulk send, an inbox, or flows are added later. Do not build those until asked.
+The rest of this document is the reference taken from the school CRM. School automations and WhatsApp Flows are not part of this desk.
 
 ## What stays out
 

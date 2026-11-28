@@ -1,15 +1,16 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
-import PageTitle from '../../../components/PageTitle.astro';
 import { ApiError } from '../../../lib/api';
 import { adminFetch, tokenFrom } from '../../../lib/admin';
+import { chatWhen, prettyPhone } from '../../../lib/whatsapp';
 
 const token = tokenFrom(Astro.cookies);
 if (!token) return Astro.redirect('/admin/login');
 
 interface User { name: string; role: string }
-interface Thread { phone: string; preview: string; direction: string; at: string }
+interface Thread { phone: string; name: string; preview: string; direction: string; at: string }
 interface Message { direction: string; kind: string; body: string; templateName: string; status: string; at: string }
+interface Template { name: string; language: string; category: string; body: string; variables: number }
 
 let user: User;
 try {
@@ -22,15 +23,20 @@ if (user.role !== 'admin') return Astro.redirect('/admin');
 const selected = Astro.url.searchParams.get('phone') || '';
 let threads: Thread[] = [];
 let messages: Message[] = [];
+let templates: Template[] = [];
 let windowOpen = false;
 let error = '';
 let notice = '';
 
 async function load() {
   const query = selected ? `?phone=${encodeURIComponent(selected)}` : '';
-  const payload = await adminFetch<{ threads: Thread[]; messages: Message[]; windowOpen: boolean }>(token, `/api/admin/whatsapp/inbox${query}`);
+  const payload = await adminFetch<{ threads: Thread[]; messages: Message[]; templates: Template[]; windowOpen: boolean }>(
+    token,
+    `/api/admin/whatsapp/inbox${query}`,
+  );
   threads = payload.threads;
   messages = payload.messages;
+  templates = payload.templates || [];
   windowOpen = payload.windowOpen;
 }
 
@@ -41,75 +47,163 @@ try {
 }
 
 if (Astro.request.method === 'POST' && selected) {
+  error = '';
   const form = await Astro.request.formData();
+  const intent = String(form.get('intent') || 'reply');
   try {
-    await adminFetch(token, '/api/admin/whatsapp/reply', {
-      method: 'POST',
-      body: JSON.stringify({ phone: selected, text: String(form.get('text') || '') }),
-    });
-    notice = 'Reply sent.';
+    if (intent === 'template') {
+      const picked = String(form.get('template') || '');
+      const [template, language] = picked.split('::');
+      await adminFetch(token, '/api/admin/whatsapp/send', {
+        method: 'POST',
+        body: JSON.stringify({
+          phone: selected,
+          template,
+          language,
+          values: String(form.get('values') || ''),
+        }),
+      });
+      notice = 'Template sent.';
+    } else {
+      await adminFetch(token, '/api/admin/whatsapp/reply', {
+        method: 'POST',
+        body: JSON.stringify({ phone: selected, text: String(form.get('text') || '') }),
+      });
+      notice = 'Reply sent.';
+    }
     await load();
   } catch (err) {
-    error = err instanceof ApiError ? err.message : 'The reply was not sent.';
+    error = err instanceof ApiError ? err.message : 'The message was not sent.';
   }
 }
 
-function when(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const current = threads.find((thread) => thread.phone === selected);
+const title = current?.name || (selected ? prettyPhone(selected) : 'Inbox');
+
+function initials(thread: Thread) {
+  const source = thread.name || thread.phone.slice(-2);
+  const parts = source.split(/\s+/).filter(Boolean);
+  return (parts.length > 1 ? parts[0][0] + parts[1][0] : source.slice(0, 2)).toUpperCase();
+}
+
+function mark(status: string) {
+  if (status === 'read' || status === 'delivered') return '✓✓';
+  if (status === 'failed') return '!';
+  return status ? '✓' : '';
 }
 ---
 
-<Admin title="WhatsApp inbox | Admin" user={user} section="whatsapp">
-  <a href="/admin/whatsapp" class="text-sm font-semibold text-orange-700 hover:text-orange-800">WhatsApp</a>
-  <PageTitle class="mb-6 mt-2" title="Inbox" description="Messages people send to this number. A normal reply works for 24 hours after they write." />
-  {notice && <p class="mb-4 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
-  {error && <p class="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
-  <div class="grid gap-4 lg:grid-cols-[18rem_1fr]">
-    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      {threads.length === 0 ? (
-        <p class="px-4 py-8 text-sm text-slate-600">No conversations yet. They show up after someone messages this number.</p>
-      ) : (
-        <ul class="divide-y divide-slate-100">
-          {threads.map((thread) => (
-            <li>
-              <a href={`/admin/whatsapp/inbox?phone=${encodeURIComponent(thread.phone)}`} class:list={['block px-4 py-3', selected === thread.phone && 'bg-orange-50']}>
-                <span class="font-semibold text-slate-950">{thread.phone.slice(2)}</span>
-                <span class="mt-1 block truncate text-sm text-slate-500">{thread.preview}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-    <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+<Admin title="WhatsApp inbox | Admin" user={user} section="whatsapp" wide>
+  <div class="flex h-[calc(100dvh-8rem)] overflow-hidden bg-[#efeae2] lg:h-[calc(100dvh-3.5rem)]">
+    <aside class:list={['w-full shrink-0 flex-col border-r border-[#d1d7db] bg-white lg:flex lg:w-[22rem]', selected ? 'hidden' : 'flex']}>
+      <div class="flex items-center justify-between bg-[#f0f2f5] px-4 py-3">
+        <div>
+          <a href="/admin/whatsapp" class="text-xs font-semibold text-[#008069]">WhatsApp</a>
+          <h1 class="text-xl font-semibold text-[#111b21]">Chats</h1>
+        </div>
+      </div>
+      <div class="border-b border-[#e9edef] px-3 py-2">
+        <input id="chat-search" type="search" placeholder="Search name or number" class="h-10 w-full rounded-lg bg-[#f0f2f5] px-3 text-sm outline-none" />
+      </div>
+      {error && <p class="px-4 py-2 text-sm text-red-700">{error}</p>}
+      <ul class="min-h-0 flex-1 overflow-y-auto">
+        {threads.length === 0 ? (
+          <li class="px-4 py-8 text-sm text-[#667781]">No chats yet. They appear after someone messages this number, or after you send a template.</li>
+        ) : threads.map((thread) => (
+          <li data-chat={`${thread.name} ${thread.phone}`.toLowerCase()}>
+            <a href={`?phone=${encodeURIComponent(thread.phone)}`} class:list={['flex items-center gap-3 px-3 py-3 hover:bg-[#f5f6f6]', selected === thread.phone && 'bg-[#f0f2f5]']}>
+              <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#dfe5e7] text-sm font-semibold text-[#54656f]">{initials(thread)}</span>
+              <span class="min-w-0 flex-1">
+                <span class="flex items-baseline justify-between gap-2">
+                  <span class="truncate font-medium text-[#111b21]">{thread.name || prettyPhone(thread.phone)}</span>
+                  <span class="shrink-0 text-xs text-[#667781]">{chatWhen(thread.at)}</span>
+                </span>
+                <span class="mt-0.5 block truncate text-sm text-[#667781]">{thread.direction === 'out' ? 'You: ' : ''}{thread.preview}</span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </aside>
+
+    <section class:list={['min-w-0 flex-1 flex-col', selected ? 'flex' : 'hidden lg:flex']}>
       {selected ? (
         <>
-          <h2 class="text-lg font-semibold text-slate-950">{selected.slice(2)}</h2>
-          <div class="mt-4 space-y-3">
+          <header class="flex items-center gap-3 bg-[#f0f2f5] px-3 py-2">
+            <a href="/admin/whatsapp/inbox" class="flex h-10 w-10 items-center justify-center rounded-full text-xl text-[#54656f] lg:hidden" aria-label="All chats">←</a>
+            <span class="flex h-10 w-10 items-center justify-center rounded-full bg-[#dfe5e7] text-xs font-semibold text-[#54656f]">{current ? initials(current) : selected.slice(-2)}</span>
+            <div class="min-w-0 flex-1">
+              <h2 class="truncate font-semibold text-[#111b21]">{title}</h2>
+              <p class="truncate text-xs text-[#667781]">{prettyPhone(selected)} · {windowOpen ? 'Reply window open' : 'Reply window closed'}</p>
+            </div>
+          </header>
+          {notice && <p class="bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</p>}
+          {error && <p class="bg-red-50 px-4 py-2 text-sm text-red-800">{error}</p>}
+          <div class="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4 py-3">
             {messages.map((message) => (
-              <article class:list={['max-w-lg rounded-2xl px-3 py-2 text-sm', message.direction === 'out' ? 'ml-auto bg-orange-50 text-slate-900' : 'bg-slate-100 text-slate-800']}>
-                <p>{message.body}</p>
-                <p class="mt-1 text-xs text-slate-500">{when(message.at)}{message.status ? ` · ${message.status}` : ''}</p>
+              <article class:list={['max-w-[78%] rounded-lg px-2 py-1 text-sm shadow-sm', message.direction === 'out' ? 'ml-auto bg-[#d9fdd3]' : 'bg-white']}>
+                {message.templateName && <p class="text-[11px] font-semibold text-[#008069]">{message.templateName}</p>}
+                <p class="whitespace-pre-wrap text-[#111b21]">{message.body}</p>
+                <p class="mt-0.5 text-right text-[11px] leading-none text-[#667781]">
+                  {chatWhen(message.at)}
+                  {message.direction === 'out' && (
+                    <span class:list={['ml-1', message.status === 'read' ? 'text-[#53bdeb]' : message.status === 'failed' ? 'text-red-600' : '']}>{mark(message.status)}</span>
+                  )}
+                </p>
               </article>
             ))}
           </div>
           {windowOpen ? (
-            <form method="post" class="mt-4">
-              <label class="block text-sm font-medium">
-                Reply
-                <textarea name="text" rows="3" required class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-orange-400"></textarea>
-              </label>
-              <button type="submit" class="mt-3 h-11 rounded-xl bg-orange-500 px-4 text-sm font-semibold text-white">Send reply</button>
+            <form method="post" class="flex items-end gap-2 bg-[#f0f2f5] px-3 py-2">
+              <input type="hidden" name="intent" value="reply" />
+              <textarea name="text" rows="1" required placeholder="Type a message" class="max-h-32 min-h-11 flex-1 resize-none rounded-lg border-0 px-3 py-2.5 text-sm outline-none"></textarea>
+              <button type="submit" class="h-11 rounded-full bg-[#008069] px-4 text-sm font-semibold text-white">Send</button>
             </form>
           ) : (
-            <p class="mt-4 text-sm text-slate-600">The 24-hour reply window is closed. Send an approved template from Templates.</p>
+            <form method="post" class="space-y-2 bg-[#f0f2f5] px-3 py-3">
+              <input type="hidden" name="intent" value="template" />
+              <p class="text-xs text-[#667781]">The 24-hour reply window is closed. Send an approved template.</p>
+              {templates.length === 0 ? (
+                <p class="text-sm text-[#111b21]">No approved Marketing or Utility template yet. Create one under Templates, then press Sync.</p>
+              ) : (
+                <>
+                  <select id="template-picker" name="template" class="h-11 w-full rounded-lg border-0 px-3 text-sm outline-none">
+                    {templates.map((item) => (
+                      <option value={`${item.name}::${item.language}`} data-body={item.body} data-variables={item.variables}>{item.name}</option>
+                    ))}
+                  </select>
+                  <p id="template-preview" class="whitespace-pre-wrap text-xs text-[#667781]"></p>
+                  <textarea name="values" rows="2" placeholder="One value per line" class="w-full rounded-lg border-0 px-3 py-2 text-sm outline-none"></textarea>
+                  <p id="template-hint" class="text-xs text-[#667781]"></p>
+                  <button type="submit" class="h-11 rounded-full bg-[#008069] px-4 text-sm font-semibold text-white">Send template</button>
+                </>
+              )}
+            </form>
           )}
         </>
       ) : (
-        <p class="text-sm text-slate-600">Choose a conversation.</p>
+        <div class="hidden flex-1 items-center justify-center text-sm text-[#667781] lg:flex">Select a chat to read it.</div>
       )}
     </section>
   </div>
+  <script>
+    const search = document.getElementById('chat-search');
+    search?.addEventListener('input', () => {
+      const query = (search as HTMLInputElement).value.trim().toLowerCase();
+      document.querySelectorAll<HTMLElement>('[data-chat]').forEach((row) => {
+        row.hidden = query !== '' && !(row.dataset.chat || '').includes(query);
+      });
+    });
+    const picker = document.getElementById('template-picker') as HTMLSelectElement | null;
+    const preview = document.getElementById('template-preview');
+    const hint = document.getElementById('template-hint');
+    const showTemplate = () => {
+      const option = picker?.selectedOptions[0];
+      if (preview) preview.textContent = option?.dataset.body || '';
+      const count = Number(option?.dataset.variables || 0);
+      if (hint) hint.textContent = count ? `Fill ${count} value(s), one per line.` : 'This message has no variables.';
+    };
+    picker?.addEventListener('change', showTemplate);
+    showTemplate();
+  </script>
 </Admin>
