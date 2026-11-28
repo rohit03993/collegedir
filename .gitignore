@@ -19,5 +19,6 @@ typesense-data/
 web/dist/
 web/.astro/
 web/public/media/
+storage/media/
 web/public/brand/
 frontend/node_modules/

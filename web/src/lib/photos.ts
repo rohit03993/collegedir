@@ -1,6 +1,5 @@
 import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -10,8 +9,7 @@ export function galleryItems(value: string) {
 
 function folderFor(slug: string) {
   if (!SLUG.test(slug)) throw new Error('This college address is not valid.');
-  const here = fileURLToPath(new URL('.', import.meta.url));
-  return join(here, '..', '..', 'public', 'media', 'colleges', slug);
+  return join(process.cwd(), '..', 'storage', 'media', 'colleges', slug);
 }
 
 function kind(bytes: Buffer) {

@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 
 from api.db import ROOT
 
-MEDIA = ROOT / "web" / "public" / "media"
+MEDIA = ROOT / "storage" / "media"
 MAX_BYTES = 8_000_000
 _PATH = re.compile(r"^colleges/([a-z0-9-]+)/(hero|logo|gallery-(\d+))$")
 _LOCKS = {}

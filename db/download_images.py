@@ -1,4 +1,4 @@
-"""Download catalogue images into web/public/media.
+"""Download catalogue images into storage/media.
 
 Pages only use these local files. A college with no downloaded file stays blank.
 From the repo root, after the catalogue import:
@@ -19,7 +19,8 @@ from psycopg.types.json import Json
 
 from api.db import connect, database_name
 
-MEDIA = ROOT / "web" / "public" / "media" / "colleges"
+MEDIA_ROOT = ROOT / "storage"
+MEDIA = MEDIA_ROOT / "media" / "colleges"
 MAX_BYTES = 8_000_000
 TIMEOUT = 20
 
@@ -63,14 +64,14 @@ def download(url, destination):
 
 
 def public_path(path):
-    relative = path.relative_to(ROOT / "web" / "public").as_posix()
+    relative = path.relative_to(MEDIA_ROOT).as_posix()
     return f"/{relative}"
 
 
 def stored_file(path_value):
     if not path_value or not path_value.startswith("/media/"):
         return None
-    local = ROOT / "web" / "public" / path_value.lstrip("/")
+    local = MEDIA_ROOT / path_value.lstrip("/")
     if local.exists() and local.stat().st_size > 0:
         return path_value
     return None
