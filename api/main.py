@@ -1,6 +1,8 @@
 from fastapi import Depends, FastAPI, HTTPException, Query
 
 from api.admin import router as admin_router
+from api.whatsapp import admin_router as whatsapp_admin_router
+from api.whatsapp import hook_router, otp_router
 from api.catalogue import apply_photos, college_payload, home_payload
 from api.content import (
     article_detail,
@@ -19,6 +21,9 @@ from api.search import SearchUnavailable, search_colleges, search_facet
 
 app = FastAPI(title="Admission Setu catalogue")
 app.include_router(admin_router)
+app.include_router(whatsapp_admin_router)
+app.include_router(hook_router)
+app.include_router(otp_router)
 
 
 def connection():

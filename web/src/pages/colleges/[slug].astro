@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import FactTables from '../../components/FactTables.astro';
+import PageTitle from '../../components/PageTitle.astro';
 import { ApiError, getCollege } from '../../lib/api';
 import type { CollegeDetail, FactTable } from '../../lib/types';
 
@@ -70,13 +71,6 @@ const pageNav = college
     {
       college && (
         <article class="space-y-8">
-          <nav class="text-sm text-slate-500">
-            <a href="/" class="hover:text-slate-800">Home</a>
-            <span> / </span>
-            <a href="/colleges" class="hover:text-slate-800">Colleges</a>
-            <span> / </span>
-            <span class="text-slate-800">{college.name}</span>
-          </nav>
           <header class="rounded-3xl border border-slate-200 bg-white">
             <div class="relative bg-slate-100">
               {
@@ -104,10 +98,10 @@ const pageNav = college
               }
             </div>
             <div class:list={['px-5 pb-6 md:px-8', college.logo ? 'pt-12' : 'pt-6']}>
-              <h1 class="break-words text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">{college.name}</h1>
+              <PageTitle class="mb-0" title={college.name}>
               {
                 (college.city || college.state || college.ownership || college.established) && (
-                  <p class="mt-2 text-sm text-slate-600">
+                  <p class="mt-3 text-base leading-7 text-slate-600">
                     {college.city && college.state ? (
                       <a href={`/colleges?state=${encodeURIComponent(college.state)}&city=${encodeURIComponent(college.city)}`} class="hover:text-orange-600">
                         {college.city}, {college.state}
@@ -120,6 +114,7 @@ const pageNav = college
                   </p>
                 )
               }
+              </PageTitle>
               <div class="mt-3 flex flex-wrap gap-2">
                 {college.rating != null && (
                   <span class="rounded-full bg-orange-50 px-3 py-1 text-sm font-semibold text-orange-700">

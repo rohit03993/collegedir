@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import PageTitle from '../../components/PageTitle.astro';
 import Pager from '../../components/Pager.astro';
 import { ApiError, getScholarships } from '../../lib/api';
 import { PAGE_SIZE, pageCount, requestedPage, withPage } from '../../lib/paging';
@@ -28,17 +29,13 @@ const pageHref = (target: number) => withPage('/scholarships', Astro.url.searchP
 if (list && page > pageCount(total)) return Astro.redirect(pageHref(pageCount(total)));
 ---
 
-<Base title="Scholarships | Admission Setu" query={query}>
+<Base title={`${query ? `Scholarships for “${query}”` : 'Scholarships'} | Admission Setu`} query={query}>
   <main class="mx-auto max-w-6xl px-4 py-8">
-    <nav class="text-sm text-slate-500">
-      <a href="/" class="hover:text-slate-800">Home</a>
-      <span> / </span>
-      <span class="text-slate-800">Scholarships</span>
-    </nav>
-    <h1 class="mt-3 text-3xl font-black tracking-tight">Scholarships</h1>
-    {list && <p class="mt-1 text-sm text-slate-600">Showing {number.format(from)}–{number.format(to)} of {number.format(total)}</p>}
+    <PageTitle title={query ? `Scholarships for “${query}”` : 'Scholarships'} description="The scholarship list.">
+      {list && <p class="mt-3 text-sm font-medium text-slate-500">Showing {number.format(from)}–{number.format(to)} of {number.format(total)}</p>}
+    </PageTitle>
     {error && <p class="mt-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
-    <form action="/scholarships" method="get" class="mt-5" role="search">
+    <form action="/scholarships" method="get" role="search">
       <label class="sr-only" for="scholarship-search">Search scholarships</label>
       <input id="scholarship-search" type="search" name="q" value={query} placeholder="Search scholarships" class="h-11 w-full rounded-full border border-slate-200 bg-white px-4 text-sm outline-none focus:border-orange-400" />
     </form>

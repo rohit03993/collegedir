@@ -75,54 +75,54 @@ function collegeLinks(stream: string) {
     <header class="sticky top-0 z-40 border-b border-slate-200 bg-white">
       <input id="site-menu" type="checkbox" class="peer sr-only" />
       <div class="mx-auto flex h-14 max-w-6xl items-center gap-2 px-3 xl:hidden">
-        <a href="/" class="min-w-0 flex-1" aria-label="Admission Setu">
+        <a href="/" class="min-w-0 flex-1 overflow-hidden" aria-label="Admission Setu">
           <Mark logo={brand.logo} compact />
         </a>
-        <a href={signedIn ? '/admin' : '/admin/login'} class="inline-flex h-9 shrink-0 items-center rounded-full bg-slate-900 px-3 text-sm font-semibold text-white">{signedIn ? 'Admin' : 'Login'}</a>
+        <a href={signedIn ? '/admin' : '/admin/login'} class="inline-flex h-9 shrink-0 items-center rounded-full bg-slate-900 px-3.5 text-sm font-semibold text-white">{signedIn ? 'Admin' : 'Login'}</a>
         <label for="site-menu" class="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-xl border border-slate-200 text-slate-900" aria-label="Open menu">
           <span class="menu-icon" aria-hidden="true"></span>
         </label>
       </div>
-      <div class="mx-auto hidden h-[4.5rem] max-w-6xl items-center gap-3 px-4 xl:flex">
+      <div class="mx-auto hidden h-16 max-w-6xl items-center gap-6 px-4 xl:grid xl:grid-cols-[auto_minmax(0,1fr)_auto]">
         <a href="/" class="shrink-0" aria-label="Admission Setu">
           <Mark logo={brand.logo} compact short large />
         </a>
         {
-          menu && (
-            <nav class="ml-2 flex items-center gap-1" aria-label="Main">
+          menu ? (
+            <nav class="flex items-center justify-center gap-1" aria-label="Main">
               {menuLinks.map(([label, href]) => (
                 <a
                   href={href}
                   class:list={[
-                    'inline-flex items-center rounded-full px-3 py-1.5 text-sm font-semibold',
-                    current(href) ? 'bg-orange-50 text-orange-600' : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900',
+                    'inline-flex h-9 items-center whitespace-nowrap rounded-full px-3 text-sm font-semibold',
+                    current(href) ? 'bg-orange-50 text-orange-700' : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900',
                   ]}
                 >
                   {label}
-                  {label === 'Setu Predictor' && <span class="ml-1.5 rounded bg-orange-500 px-1.5 py-px text-[10px] font-bold uppercase leading-none tracking-wide text-white">New</span>}
+                  {label === 'Setu Predictor' && <span class="ml-1.5 inline-flex items-center rounded-full bg-orange-500 px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none tracking-wide text-white">New</span>}
                 </a>
               ))}
             </nav>
-          )
+          ) : <span></span>
         }
         <a
           href={signedIn ? '/admin' : '/admin/login'}
-          class="ml-auto inline-flex h-10 shrink-0 items-center rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
+          class="inline-flex h-10 items-center justify-self-end rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
         >{signedIn ? 'Admin' : 'Login'}</a>
       </div>
       <div class="mobile-menu hidden border-t border-slate-100 bg-white xl:hidden">
-        <div class="mx-auto max-w-6xl space-y-4 px-4 py-4">
+        <div class="mx-auto max-w-6xl space-y-3 px-4 py-4">
           <nav class="grid gap-1" aria-label="Mobile">
             {menuLinks.map(([label, href]) => (
               <a
                 href={href}
                 class:list={[
-                  'inline-flex items-center rounded-xl px-3 py-3 text-base font-semibold',
+                  'inline-flex min-h-12 items-center rounded-xl px-3 text-base font-semibold',
                   current(href) ? 'bg-orange-50 text-orange-700' : 'text-slate-800 hover:bg-slate-50',
                 ]}
               >
                 {label}
-                {label === 'Setu Predictor' && <span class="ml-2 rounded bg-orange-500 px-1.5 py-px text-[10px] font-bold uppercase leading-none tracking-wide text-white">New</span>}
+                {label === 'Setu Predictor' && <span class="ml-2 inline-flex items-center rounded-full bg-orange-500 px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none tracking-wide text-white">New</span>}
               </a>
             ))}
           </nav>

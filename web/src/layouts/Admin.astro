@@ -7,7 +7,7 @@ import { brandState } from '../lib/brand';
 interface Props {
   title: string;
   user: { name: string; role: string };
-  section: 'dashboard' | 'colleges' | 'team' | 'brand';
+  section: 'dashboard' | 'colleges' | 'settings' | 'team' | 'brand' | 'whatsapp';
 }
 
 const { title, user, section } = Astro.props;
@@ -16,11 +16,15 @@ const links = [
   ['dashboard', '/admin', 'Dashboard'],
   ['colleges', '/admin/colleges', 'Colleges'],
 ];
-if (user.role === 'admin') {
-  links.push(['brand', '/admin/brand', 'Brand']);
-  links.push(['team', '/admin/users', 'Team']);
-}
-const item = 'flex items-center rounded-xl px-3 py-2 text-sm font-semibold';
+const settings = user.role === 'admin'
+  ? [
+      ['brand', '/admin/brand', 'Logo'],
+      ['whatsapp', '/admin/whatsapp', 'WhatsApp'],
+      ['team', '/admin/users', 'Team'],
+    ]
+  : [];
+const inSettings = section === 'settings' || section === 'brand' || section === 'team' || section === 'whatsapp';
+const item = 'flex min-h-11 shrink-0 items-center rounded-xl px-3 text-sm font-semibold';
 ---
 
 <html lang="en">
@@ -32,7 +36,7 @@ const item = 'flex items-center rounded-xl px-3 py-2 text-sm font-semibold';
   </head>
   <body class="min-h-screen bg-slate-100 text-slate-900">
     <div class="lg:grid lg:grid-cols-[240px_1fr]">
-      <aside class="bg-slate-950 text-slate-300 lg:min-h-screen">
+      <aside class="bg-slate-950 text-slate-300 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto">
         <div class="flex items-center justify-between gap-3 px-4 py-4 lg:block">
           <a href="/admin" aria-label="Admission Setu"><Mark logo={brand.logo} light /></a>
           <p class="mt-1 hidden text-xs text-slate-500 lg:block">Admin</p>
@@ -41,10 +45,21 @@ const item = 'flex items-center rounded-xl px-3 py-2 text-sm font-semibold';
           {links.map(([key, href, label]) => (
             <a href={href} class:list={[item, section === key ? 'bg-orange-500 text-white' : 'hover:bg-slate-900 hover:text-white']}>{label}</a>
           ))}
+          {settings.length > 0 && (
+            <div class="contents lg:block lg:pt-4">
+              <a href="/admin/settings" class:list={[item, section === 'settings' ? 'bg-orange-500 text-white' : inSettings ? 'text-white hover:bg-slate-900' : 'hover:bg-slate-900 hover:text-white']}>Settings</a>
+              <div class="hidden lg:mt-1 lg:block lg:space-y-1">
+                {settings.map(([key, href, label]) => (
+                  <a href={href} class:list={[item, 'lg:pl-6', section === key ? 'bg-orange-500 text-white' : 'hover:bg-slate-900 hover:text-white']}>{label}</a>
+                ))}
+              </div>
+            </div>
+          )}
+          <a href="/" class:list={[item, 'text-slate-400 hover:bg-slate-900 hover:text-white lg:mt-4']}>View site</a>
         </nav>
       </aside>
       <div class="min-w-0">
-        <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+        <header class="sticky top-0 z-40 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
           <p class="text-sm text-slate-600"><span class="font-semibold text-slate-900">{user.name}</span> · {user.role === 'admin' ? 'Admin' : 'Editor'}</p>
           <form method="post" action="/admin/logout">
             <button type="submit" class="rounded-full border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-orange-300">Sign out</button>

@@ -1,0 +1,119 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import PageTitle from '../../../components/PageTitle.astro';
+import { ApiError } from '../../../lib/api';
+import { adminFetch, fieldClass, tokenFrom } from '../../../lib/admin';
+
+const token = tokenFrom(Astro.cookies);
+if (!token) return Astro.redirect('/admin/login');
+
+interface User { name: string; role: string }
+interface Template { name: string; language: string; category: string; status: string; body: string }
+
+let user: User;
+try {
+  user = await adminFetch<User>(token, '/api/admin/me');
+} catch {
+  return Astro.redirect('/admin/login');
+}
+if (user.role !== 'admin') return Astro.redirect('/admin');
+
+let items: Template[] = [];
+let loginTemplate = 'login_otp';
+let error = '';
+let notice = '';
+
+async function load() {
+  const payload = await adminFetch<{ loginTemplate: string; items: Template[] }>(token, '/api/admin/whatsapp/templates');
+  loginTemplate = payload.loginTemplate;
+  items = payload.items;
+}
+
+try {
+  await load();
+} catch (err) {
+  error = err instanceof ApiError ? err.message : 'Templates are unavailable.';
+}
+
+if (Astro.request.method === 'POST' && !error) {
+  const form = await Astro.request.formData();
+  const intent = String(form.get('intent') || '');
+  try {
+    if (intent === 'sync') {
+      const payload = await adminFetch<{ items: Template[] }>(token, '/api/admin/whatsapp/sync', { method: 'POST' });
+      items = payload.items;
+      notice = 'Synced from Meta.';
+    } else if (intent === 'create') {
+      const created = await adminFetch<{ status: string }>(token, '/api/admin/whatsapp/template', { method: 'POST' });
+      notice = `Login template submitted. Meta status: ${created.status}.`;
+      await load();
+    } else if (intent === 'test') {
+      const sent = await adminFetch<{ message: string }>(token, '/api/admin/whatsapp/test', {
+        method: 'POST',
+        body: JSON.stringify({ phone: String(form.get('phone') || '') }),
+      });
+      notice = sent.message;
+    }
+  } catch (err) {
+    error = err instanceof ApiError ? err.message : 'That action did not finish.';
+  }
+}
+---
+
+<Admin title="WhatsApp templates | Admin" user={user} section="whatsapp">
+  <a href="/admin/whatsapp" class="text-sm font-semibold text-orange-700 hover:text-orange-800">WhatsApp</a>
+  <PageTitle class="mb-6 mt-2" title="Templates" description="These are the messages Meta allows this number to send. The login code uses an Authentication template." />
+  {notice && <p class="mb-4 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
+  {error && <p class="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+  <div class="flex flex-wrap gap-2">
+    <form method="post">
+      <input type="hidden" name="intent" value="sync" />
+      <button type="submit" class="h-11 rounded-xl bg-orange-500 px-4 text-sm font-semibold text-white">Sync from Meta</button>
+    </form>
+    <form method="post">
+      <input type="hidden" name="intent" value="create" />
+      <button type="submit" class="h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold">Create login template</button>
+    </form>
+  </div>
+  {items.length === 0 ? (
+    <p class="mt-4 rounded-2xl border border-slate-200 bg-white px-4 py-8 text-sm text-slate-600">No templates synced yet. Save the connection, then sync.</p>
+  ) : (
+    <div class="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <table class="w-full text-left text-sm">
+        <thead class="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-4 py-3 font-semibold">Template</th>
+            <th class="px-4 py-3 font-semibold">Category</th>
+            <th class="px-4 py-3 font-semibold">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr class="border-b border-slate-100 last:border-0">
+              <td class="px-4 py-3">
+                <p class="font-semibold text-slate-950">{item.name}{item.name === loginTemplate ? ' · login code' : ''}</p>
+                <p class="text-xs text-slate-500">{item.language}{item.body ? ` · ${item.body}` : ''}</p>
+              </td>
+              <td class="px-4 py-3 text-slate-600">{item.category || '—'}</td>
+              <td class="px-4 py-3">
+                <span class:list={['rounded-full px-2 py-0.5 text-xs font-semibold', item.status === 'APPROVED' ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600']}>{item.status || 'Unknown'}</span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+  <form method="post" class="mt-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+    <input type="hidden" name="intent" value="test" />
+    <h2 class="text-lg font-semibold text-slate-950">Send a login code</h2>
+    <p class="mt-1 text-sm text-slate-500">Uses the approved login template. The code arrives on WhatsApp.</p>
+    <div class="mt-4 flex flex-wrap items-end gap-3">
+      <label class="block text-sm font-medium">
+        Mobile number
+        <input name="phone" inputmode="numeric" autocomplete="off" placeholder="10-digit mobile" required class:list={['mt-1 w-56', fieldClass]} />
+      </label>
+      <button type="submit" class="h-11 rounded-xl bg-orange-500 px-4 text-sm font-semibold text-white">Send code</button>
+    </div>
+  </form>
+</Admin>

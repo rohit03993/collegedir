@@ -1,0 +1,115 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import PageTitle from '../../../components/PageTitle.astro';
+import { ApiError } from '../../../lib/api';
+import { adminFetch, tokenFrom } from '../../../lib/admin';
+
+const token = tokenFrom(Astro.cookies);
+if (!token) return Astro.redirect('/admin/login');
+
+interface User { name: string; role: string }
+interface Thread { phone: string; preview: string; direction: string; at: string }
+interface Message { direction: string; kind: string; body: string; templateName: string; status: string; at: string }
+
+let user: User;
+try {
+  user = await adminFetch<User>(token, '/api/admin/me');
+} catch {
+  return Astro.redirect('/admin/login');
+}
+if (user.role !== 'admin') return Astro.redirect('/admin');
+
+const selected = Astro.url.searchParams.get('phone') || '';
+let threads: Thread[] = [];
+let messages: Message[] = [];
+let windowOpen = false;
+let error = '';
+let notice = '';
+
+async function load() {
+  const query = selected ? `?phone=${encodeURIComponent(selected)}` : '';
+  const payload = await adminFetch<{ threads: Thread[]; messages: Message[]; windowOpen: boolean }>(token, `/api/admin/whatsapp/inbox${query}`);
+  threads = payload.threads;
+  messages = payload.messages;
+  windowOpen = payload.windowOpen;
+}
+
+try {
+  await load();
+} catch (err) {
+  error = err instanceof ApiError ? err.message : 'The inbox is unavailable.';
+}
+
+if (Astro.request.method === 'POST' && selected) {
+  const form = await Astro.request.formData();
+  try {
+    await adminFetch(token, '/api/admin/whatsapp/reply', {
+      method: 'POST',
+      body: JSON.stringify({ phone: selected, text: String(form.get('text') || '') }),
+    });
+    notice = 'Reply sent.';
+    await load();
+  } catch (err) {
+    error = err instanceof ApiError ? err.message : 'The reply was not sent.';
+  }
+}
+
+function when(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+---
+
+<Admin title="WhatsApp inbox | Admin" user={user} section="whatsapp">
+  <a href="/admin/whatsapp" class="text-sm font-semibold text-orange-700 hover:text-orange-800">WhatsApp</a>
+  <PageTitle class="mb-6 mt-2" title="Inbox" description="Messages people send to this number. A normal reply works for 24 hours after they write." />
+  {notice && <p class="mb-4 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
+  {error && <p class="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+  <div class="grid gap-4 lg:grid-cols-[18rem_1fr]">
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      {threads.length === 0 ? (
+        <p class="px-4 py-8 text-sm text-slate-600">No conversations yet. They show up after someone messages this number.</p>
+      ) : (
+        <ul class="divide-y divide-slate-100">
+          {threads.map((thread) => (
+            <li>
+              <a href={`/admin/whatsapp/inbox?phone=${encodeURIComponent(thread.phone)}`} class:list={['block px-4 py-3', selected === thread.phone && 'bg-orange-50']}>
+                <span class="font-semibold text-slate-950">{thread.phone.slice(2)}</span>
+                <span class="mt-1 block truncate text-sm text-slate-500">{thread.preview}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+    <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+      {selected ? (
+        <>
+          <h2 class="text-lg font-semibold text-slate-950">{selected.slice(2)}</h2>
+          <div class="mt-4 space-y-3">
+            {messages.map((message) => (
+              <article class:list={['max-w-lg rounded-2xl px-3 py-2 text-sm', message.direction === 'out' ? 'ml-auto bg-orange-50 text-slate-900' : 'bg-slate-100 text-slate-800']}>
+                <p>{message.body}</p>
+                <p class="mt-1 text-xs text-slate-500">{when(message.at)}{message.status ? ` · ${message.status}` : ''}</p>
+              </article>
+            ))}
+          </div>
+          {windowOpen ? (
+            <form method="post" class="mt-4">
+              <label class="block text-sm font-medium">
+                Reply
+                <textarea name="text" rows="3" required class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-orange-400"></textarea>
+              </label>
+              <button type="submit" class="mt-3 h-11 rounded-xl bg-orange-500 px-4 text-sm font-semibold text-white">Send reply</button>
+            </form>
+          ) : (
+            <p class="mt-4 text-sm text-slate-600">The 24-hour reply window is closed. Send an approved template from Templates.</p>
+          )}
+        </>
+      ) : (
+        <p class="text-sm text-slate-600">Choose a conversation.</p>
+      )}
+    </section>
+  </div>
+</Admin>

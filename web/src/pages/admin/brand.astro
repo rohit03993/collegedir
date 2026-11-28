@@ -1,5 +1,6 @@
 ---
 import Admin from '../../layouts/Admin.astro';
+import PageTitle from '../../components/PageTitle.astro';
 import { adminFetch, tokenFrom } from '../../lib/admin';
 import { brandState, removeBrand, saveBrand, type BrandSlot } from '../../lib/brand';
 
@@ -56,9 +57,9 @@ const cards = [
 ];
 ---
 
-<Admin title="Brand | Admin" user={user} section="brand">
-  <h1 class="text-2xl font-black tracking-tight">Brand</h1>
-  <p class="mt-1 max-w-2xl text-sm text-slate-600">The site name stays Admission Setu. Add your logo and the browser icon here. Leave either one empty to keep the current mark.</p>
+<Admin title="Logo and icon | Admin" user={user} section="brand">
+  <a href="/admin/settings" class="text-sm font-semibold text-orange-700 hover:text-orange-800">Settings</a>
+  <PageTitle class="mb-6 mt-2" title="Logo and icon" description="The site name stays Admission Setu. Replace the header logo and the browser icon here." />
   {saved && <p class="mt-4 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">Saved.</p>}
   {error && <p class="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
   <div class="mt-6 grid gap-4 lg:grid-cols-2">

@@ -1,5 +1,6 @@
 ---
 import Admin from '../../../layouts/Admin.astro';
+import PageTitle from '../../../components/PageTitle.astro';
 import { adminFetch, fieldClass, tokenFrom } from '../../../lib/admin';
 
 const token = tokenFrom(Astro.cookies);
@@ -68,10 +69,9 @@ function hrefFor(target: number) {
 
 <Admin title="Colleges | Admin" user={user} section="colleges">
   <div class="flex flex-wrap items-end justify-between gap-3">
-    <div>
-      <h1 class="text-2xl font-black tracking-tight">Colleges</h1>
-      {list && <p class="mt-1 text-sm text-slate-600">{number.format(list.total)} records, including hidden colleges.</p>}
-    </div>
+    <PageTitle class="mb-0" title="Colleges" description="Open a college to edit its name, place, photos, and page sections.">
+      {list && <p class="mt-3 text-sm font-medium text-slate-500">{number.format(list.total)} records, including hidden colleges.</p>}
+    </PageTitle>
     <a href="/admin/colleges/new" class="inline-flex h-11 items-center rounded-xl bg-orange-500 px-4 text-sm font-semibold text-white">New college</a>
   </div>
   {error && <p class="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}

@@ -1,0 +1,108 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import PageTitle from '../../../components/PageTitle.astro';
+import { ApiError } from '../../../lib/api';
+import { adminFetch, fieldClass, tokenFrom } from '../../../lib/admin';
+
+const token = tokenFrom(Astro.cookies);
+if (!token) return Astro.redirect('/admin/login');
+
+interface User { name: string; role: string }
+interface Account { ok: boolean; name: string; number: string; error: string }
+interface Settings {
+  phoneNumberId: string;
+  wabaId: string;
+  hasToken: boolean;
+  hasAppSecret: boolean;
+  verifyToken: string;
+  account: Account;
+  webhookUrl: string;
+}
+
+let user: User;
+try {
+  user = await adminFetch<User>(token, '/api/admin/me');
+} catch {
+  return Astro.redirect('/admin/login');
+}
+if (user.role !== 'admin') return Astro.redirect('/admin');
+
+let settings: Settings | null = null;
+let error = '';
+let notice = '';
+
+async function load() {
+  settings = await adminFetch<Settings>(token, '/api/admin/whatsapp');
+}
+
+try {
+  await load();
+} catch (err) {
+  error = err instanceof ApiError ? err.message : 'WhatsApp settings are unavailable.';
+}
+
+if (Astro.request.method === 'POST' && settings) {
+  const form = await Astro.request.formData();
+  try {
+    settings = await adminFetch<Settings>(token, '/api/admin/whatsapp', {
+      method: 'PUT',
+      body: JSON.stringify({
+        phoneNumberId: String(form.get('phoneNumberId') || ''),
+        wabaId: String(form.get('wabaId') || ''),
+        accessToken: String(form.get('accessToken') || ''),
+        appSecret: String(form.get('appSecret') || ''),
+        verifyToken: String(form.get('verifyToken') || ''),
+      }),
+    });
+    notice = settings.account.ok
+      ? `Saved. Connected as ${settings.account.name} · ${settings.account.number}`
+      : 'Saved.';
+  } catch (err) {
+    error = err instanceof ApiError ? err.message : 'The connection was not saved.';
+  }
+}
+---
+
+<Admin title="WhatsApp connection | Admin" user={user} section="whatsapp">
+  <a href="/admin/whatsapp" class="text-sm font-semibold text-orange-700 hover:text-orange-800">WhatsApp</a>
+  <PageTitle class="mb-6 mt-2" title="Connection" description="Paste the values from Meta Business Manager, WhatsApp, API setup. Both IDs are numbers." />
+  {notice && <p class="mb-4 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
+  {error && <p class="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+  {settings && (
+    <form method="post" autocomplete="off" class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+      {settings.account.ok ? (
+        <p class="text-sm text-slate-600">Connected as {settings.account.name} · {settings.account.number}</p>
+      ) : (
+        <p class="text-sm text-slate-600">{settings.account.error}</p>
+      )}
+      <p class="mt-2 break-all text-sm text-slate-500">Webhook {settings.webhookUrl}</p>
+      <div class="mt-4 grid gap-4 sm:grid-cols-2">
+        <label class="block text-sm font-medium">
+          Phone number ID
+          <input name="phoneNumberId" value={settings.phoneNumberId} required inputmode="numeric" pattern="[0-9]+" autocomplete="off" class:list={['mt-1', fieldClass]} />
+          <span class="mt-1 block text-xs font-normal text-slate-500">The long number beside the phone. Digits only.</span>
+        </label>
+        <label class="block text-sm font-medium">
+          WhatsApp business account ID
+          <input name="wabaId" value={settings.wabaId} required inputmode="numeric" pattern="[0-9]+" autocomplete="off" class:list={['mt-1', fieldClass]} />
+          <span class="mt-1 block text-xs font-normal text-slate-500">The long number on the business account. Not an email.</span>
+        </label>
+        <label class="block text-sm font-medium sm:col-span-2">
+          Access token
+          <input name="accessToken" type="password" autocomplete="new-password" placeholder={settings.hasToken ? 'Saved. Leave blank to keep it.' : 'Paste the token from Meta'} class:list={['mt-1', fieldClass]} />
+        </label>
+        <label class="block text-sm font-medium">
+          App secret
+          <input name="appSecret" type="password" autocomplete="new-password" placeholder={settings.hasAppSecret ? 'Saved. Leave blank to keep it.' : 'Meta app, Basic settings'} class:list={['mt-1', fieldClass]} />
+          <span class="mt-1 block text-xs font-normal text-slate-500">Used to trust incoming messages from Meta.</span>
+        </label>
+        <label class="block text-sm font-medium">
+          Verify token
+          <input name="verifyToken" value={settings.verifyToken} required minlength="8" autocomplete="off" class:list={['mt-1', fieldClass]} />
+          <span class="mt-1 block text-xs font-normal text-slate-500">A word you choose. Paste the same word into Meta’s webhook.</span>
+        </label>
+      </div>
+      <button type="submit" class="mt-4 h-11 rounded-xl bg-orange-500 px-4 text-sm font-semibold text-white">Save</button>
+    </form>
+  )}
+</Admin>

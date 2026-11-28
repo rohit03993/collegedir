@@ -1,0 +1,36 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import PageTitle from '../../../components/PageTitle.astro';
+import { adminFetch, tokenFrom } from '../../../lib/admin';
+
+const token = tokenFrom(Astro.cookies);
+if (!token) return Astro.redirect('/admin/login');
+
+interface User { name: string; role: string }
+let user: User;
+try {
+  user = await adminFetch<User>(token, '/api/admin/me');
+} catch {
+  return Astro.redirect('/admin/login');
+}
+if (user.role !== 'admin') return Astro.redirect('/admin');
+
+const cards = [
+  { href: '/admin/whatsapp/connection', title: 'Connection', note: 'The number, the token, and the webhook from Meta.' },
+  { href: '/admin/whatsapp/templates', title: 'Templates', note: 'Messages Meta has approved, including the login code.' },
+  { href: '/admin/whatsapp/inbox', title: 'Inbox', note: 'Replies from people who message this number.' },
+];
+---
+
+<Admin title="WhatsApp | Admin" user={user} section="whatsapp">
+  <a href="/admin/settings" class="text-sm font-semibold text-orange-700 hover:text-orange-800">Settings</a>
+  <PageTitle class="mb-6 mt-2" title="WhatsApp" description="This site’s own number. It is separate from the school WhatsApp." />
+  <div class="grid gap-3 sm:grid-cols-3">
+    {cards.map((card) => (
+      <a href={card.href} class="block rounded-2xl border border-slate-200 bg-white px-5 py-5 hover:border-orange-300">
+        <h2 class="text-lg font-semibold text-slate-950">{card.title}</h2>
+        <p class="mt-2 text-sm leading-6 text-slate-500">{card.note}</p>
+      </a>
+    ))}
+  </div>
+</Admin>
