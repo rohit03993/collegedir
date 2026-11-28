@@ -65,7 +65,7 @@ def fee_label(amount, fee_type, prefix_from=False):
         number = float(amount)
     except (TypeError, ValueError):
         return None
-    if number <= 0:
+    if number <= 0 or int(round(number)) <= 0:
         return None
     label = f"₹{money(number)}"
     kind = clean(fee_type)

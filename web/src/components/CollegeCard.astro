@@ -14,19 +14,24 @@ const showRank = college.openingRank || college.closingRank || college.chance;
   href={`/colleges/${encodeURIComponent(college.slug)}`}
   class="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-orange-300"
 >
-  <div class="relative aspect-[16/10] w-full bg-slate-100">
-    {
-      college.image && (
-        <img src={college.image} alt="" class="h-full w-full object-cover" loading="lazy" onerror="this.remove()" />
-      )
-    }
-    {
-      college.ownership && (
-        <span class="absolute left-3 top-3 rounded-full bg-slate-900/75 px-2.5 py-0.5 text-xs font-semibold text-white">{college.ownership}</span>
-      )
-    }
-  </div>
+  {
+    college.image && (
+      <div class="relative aspect-[16/10] w-full bg-slate-100">
+        <img src={college.image} alt="" class="h-full w-full object-cover" loading="lazy" onerror="this.parentElement?.remove()" />
+        {
+          college.ownership && (
+            <span class="absolute left-3 top-3 rounded-full bg-slate-900/75 px-2.5 py-0.5 text-xs font-semibold text-white">{college.ownership}</span>
+          )
+        }
+      </div>
+    )
+  }
   <div class="flex flex-1 flex-col gap-1 p-4">
+    {
+      !college.image && college.ownership && (
+        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">{college.ownership}</p>
+      )
+    }
     <h2 class="line-clamp-2 text-base font-semibold text-slate-900">{college.name}</h2>
     {place && <p class="text-sm text-slate-600">{place}</p>}
     {college.courseGroup && <p class="text-sm font-medium text-slate-800">{college.courseGroup}</p>}

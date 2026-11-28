@@ -50,11 +50,11 @@ const field = 'h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outli
 const brand = brandState();
 ---
 
-<Base title={setup ? 'Create admin | Admission Setu' : 'Admin sign in | Admission Setu'}>
+<Base title={setup ? 'Create admin | Admission Setu' : 'Login | Admission Setu'}>
   <main class="mx-auto w-full max-w-md px-4 py-10 sm:py-16">
     <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <p class="text-2xl" aria-label="Admission Setu"><Mark logo={brand.logo} /></p>
-        <h1 class="mt-6 text-xl font-bold">{setup ? 'Create the owner account' : 'Admin sign in'}</h1>
+        <h1 class="mt-6 text-xl font-bold">{setup ? 'Create the owner account' : 'Login'}</h1>
         <p class="mt-2 text-sm leading-6 text-slate-600">
           {setup
             ? 'This first account can edit colleges and add the rest of the team.'
@@ -80,7 +80,7 @@ const brand = brandState();
                 Password
                 <input type="password" name="password" required minlength="8" autocomplete={setup ? 'new-password' : 'current-password'} class:list={['mt-1', field]} />
               </label>
-              <button type="submit" class="h-11 w-full rounded-xl bg-orange-500 font-semibold text-white">{setup ? 'Create account' : 'Sign in'}</button>
+              <button type="submit" class="h-11 w-full rounded-xl bg-orange-500 font-semibold text-white">{setup ? 'Create account' : 'Login'}</button>
             </form>
           ) : null
         }

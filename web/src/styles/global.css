@@ -7,6 +7,14 @@ body {
   overflow-x: clip;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 input,
 select,
 textarea,
@@ -51,7 +59,15 @@ body {
 }
 
 #site-menu:checked ~ .mobile-menu {
+  position: fixed;
+  top: 3.5rem;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
   display: block;
+  overflow: auto;
+  background: #fff;
 }
 
 #site-menu:checked ~ div .menu-icon {

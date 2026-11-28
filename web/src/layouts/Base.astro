@@ -14,7 +14,6 @@ interface Props {
 const {
   title,
   description = 'Search colleges, courses, and places on Admission Setu.',
-  query = '',
   menu = true,
 } = Astro.props;
 
@@ -75,12 +74,12 @@ function collegeLinks(stream: string) {
   <body>
     <header class="sticky top-0 z-40 border-b border-slate-200 bg-white">
       <input id="site-menu" type="checkbox" class="peer sr-only" />
-      <div class="mx-auto grid h-[4.5rem] max-w-6xl grid-cols-[2.75rem_1fr_2.75rem] items-center px-4 xl:hidden">
-        <span aria-hidden="true"></span>
-        <a href="/" class="flex min-w-0 justify-center" aria-label="Admission Setu">
-          <Mark logo={brand.logo} compact short large />
+      <div class="mx-auto flex h-14 max-w-6xl items-center gap-2 px-3 xl:hidden">
+        <a href="/" class="min-w-0 flex-1" aria-label="Admission Setu">
+          <Mark logo={brand.logo} compact />
         </a>
-        <label for="site-menu" class="grid h-11 w-11 cursor-pointer place-items-center justify-self-end rounded-xl border border-slate-200 text-slate-900" aria-label="Open menu">
+        <a href={signedIn ? '/admin' : '/admin/login'} class="inline-flex h-9 shrink-0 items-center rounded-full bg-slate-900 px-3 text-sm font-semibold text-white">{signedIn ? 'Admin' : 'Login'}</a>
+        <label for="site-menu" class="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-xl border border-slate-200 text-slate-900" aria-label="Open menu">
           <span class="menu-icon" aria-hidden="true"></span>
         </label>
       </div>
@@ -95,58 +94,42 @@ function collegeLinks(stream: string) {
                 <a
                   href={href}
                   class:list={[
-                    'rounded-full px-3 py-1.5 text-sm font-semibold',
+                    'inline-flex items-center rounded-full px-3 py-1.5 text-sm font-semibold',
                     current(href) ? 'bg-orange-50 text-orange-600' : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900',
                   ]}
-                >{label}</a>
+                >
+                  {label}
+                  {label === 'Setu Predictor' && <span class="ml-1.5 rounded bg-orange-500 px-1.5 py-px text-[10px] font-bold uppercase leading-none tracking-wide text-white">New</span>}
+                </a>
               ))}
             </nav>
           )
         }
-        <form action="/colleges" method="get" class="min-w-0 flex-1" role="search">
-          <label class="sr-only" for="nav-search">Search colleges, courses, cities, or states</label>
-          <input
-            id="nav-search"
-            type="search"
-            name="q"
-            value={query}
-            placeholder="Search colleges"
-            class="h-10 w-full min-w-0 rounded-full border border-slate-200 bg-slate-50 px-4 text-sm outline-none focus:border-orange-400 focus:bg-white"
-          />
-        </form>
         <a
           href={signedIn ? '/admin' : '/admin/login'}
-          class="inline-flex h-10 shrink-0 items-center rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
-        >{signedIn ? 'Admin' : 'Sign in'}</a>
+          class="ml-auto inline-flex h-10 shrink-0 items-center rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
+        >{signedIn ? 'Admin' : 'Login'}</a>
       </div>
       <div class="mobile-menu hidden border-t border-slate-100 bg-white xl:hidden">
         <div class="mx-auto max-w-6xl space-y-4 px-4 py-4">
-          <form action="/colleges" method="get" role="search">
-            <label class="sr-only" for="nav-search-mobile">Search colleges, courses, cities, or states</label>
-            <input
-              id="nav-search-mobile"
-              type="search"
-              name="q"
-              value={query}
-              placeholder="Search colleges"
-              class="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm outline-none focus:border-orange-400 focus:bg-white"
-            />
-          </form>
           <nav class="grid gap-1" aria-label="Mobile">
             {menuLinks.map(([label, href]) => (
               <a
                 href={href}
                 class:list={[
-                  'rounded-xl px-3 py-3 text-base font-semibold',
+                  'inline-flex items-center rounded-xl px-3 py-3 text-base font-semibold',
                   current(href) ? 'bg-orange-50 text-orange-700' : 'text-slate-800 hover:bg-slate-50',
                 ]}
-              >{label}</a>
+              >
+                {label}
+                {label === 'Setu Predictor' && <span class="ml-2 rounded bg-orange-500 px-1.5 py-px text-[10px] font-bold uppercase leading-none tracking-wide text-white">New</span>}
+              </a>
             ))}
           </nav>
           <a
             href={signedIn ? '/admin' : '/admin/login'}
             class="flex h-12 items-center justify-center rounded-2xl bg-slate-900 text-sm font-semibold text-white"
-          >{signedIn ? 'Admin' : 'Sign in'}</a>
+          >{signedIn ? 'Admin' : 'Login'}</a>
         </div>
       </div>
     </header>
@@ -186,12 +169,12 @@ function collegeLinks(stream: string) {
         <div class="mx-auto max-w-6xl px-4 py-10 md:py-12">
           <h2 class="text-lg font-bold text-white">Explore by interest</h2>
           <p class="mt-1 text-sm text-slate-400">Open a college list for a stream and a state.</p>
-          <div class="mt-6 grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-3">
+          <div class="mt-6 grid grid-cols-1 gap-8 sm:grid-cols-2 sm:gap-x-6 sm:gap-y-8 lg:grid-cols-3">
             <div>
               <h3 class="text-sm font-semibold text-white">Engineering colleges</h3>
               <ul class="mt-3 space-y-2 text-sm leading-5">
                 {collegeLinks('Engineering').map(([label, href]) => (
-                  <li><a href={href} class="hover:text-white">{label}</a></li>
+                  <li><a href={href} class="inline-block py-1 hover:text-white">{label}</a></li>
                 ))}
               </ul>
             </div>
@@ -199,7 +182,7 @@ function collegeLinks(stream: string) {
               <h3 class="text-sm font-semibold text-white">Management colleges</h3>
               <ul class="mt-3 space-y-2 text-sm leading-5">
                 {collegeLinks('Management').map(([label, href]) => (
-                  <li><a href={href} class="hover:text-white">{label}</a></li>
+                  <li><a href={href} class="inline-block py-1 hover:text-white">{label}</a></li>
                 ))}
               </ul>
             </div>
@@ -207,7 +190,7 @@ function collegeLinks(stream: string) {
               <h3 class="text-sm font-semibold text-white">Medical colleges</h3>
               <ul class="mt-3 space-y-2 text-sm leading-5">
                 {collegeLinks('Medical').map(([label, href]) => (
-                  <li><a href={href} class="hover:text-white">{label}</a></li>
+                  <li><a href={href} class="inline-block py-1 hover:text-white">{label}</a></li>
                 ))}
               </ul>
             </div>

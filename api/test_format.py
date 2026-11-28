@@ -13,6 +13,7 @@ class FormatTests(unittest.TestCase):
     def test_fee_label_hides_empty_amounts(self):
         self.assertIsNone(fee_label(None, "Year"))
         self.assertIsNone(fee_label(0, "Semester"))
+        self.assertIsNone(fee_label(0.4, "Semester"))
         self.assertEqual(fee_label(110000, "Semester"), "₹1,10,000 per semester")
         self.assertEqual(
             fee_label(110000, "Semester", prefix_from=True),

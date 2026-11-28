@@ -13,27 +13,52 @@ try {
 }
 
 const number = new Intl.NumberFormat('en-IN');
-const featured = home?.next ?? [];
+const streamList = home?.streams ?? [];
+const leadNames = ['Engineering', 'Medical', 'Management', 'Law'];
+const featured = leadNames
+  .map((name) => streamList.find((stream) => stream.name === name))
+  .filter((stream) => stream != null);
+for (const stream of streamList) {
+  if (featured.length >= 4) break;
+  if (stream.name === 'General' || featured.some((item) => item.name === stream.name)) continue;
+  featured.push(stream);
+}
 const featuredNames = new Set(featured.map((stream) => stream.name));
-const moreStreams = (home?.streams ?? []).filter((stream) => !featuredNames.has(stream.name));
-const entranceExams = ['JEE Main', 'JEE Advanced', 'NEET', 'CUET', 'CAT', 'CLAT', 'GATE'];
+const moreStreams = streamList.filter((stream) => !featuredNames.has(stream.name));
+const heroImage = streamList.find((stream) => stream.name === 'Engineering' && stream.image)?.image
+  || streamList.find((stream) => stream.image)?.image
+  || '';
+const suggestionHref = new Map((home?.suggestions ?? []).map((item) => [item.label, item.href]));
+const goalCourses: Record<string, string[]> = {
+  Engineering: ['B.E. / B.Tech', 'M.E. / M.Tech'],
+  Medical: ['MBBS'],
+  Management: ['MBA / PGDM', 'BBA'],
+};
+function coursesFor(name: string) {
+  return (goalCourses[name] ?? [])
+    .filter((label) => suggestionHref.has(label))
+    .map((label) => ({ label, href: suggestionHref.get(label) || '/colleges' }));
+}
+const predictors = [
+  {
+    href: '/predictor?exam=JEE+Main',
+    label: 'JEE Main',
+    note: 'JoSAA and CSAB in one list. General can use a rank, a percentile, or marks.',
+  },
+  {
+    href: '/predictor?exam=JEE+Advanced',
+    label: 'JEE Advanced',
+    note: 'IIT seats from JoSAA. Enter a rank. CSAB is not used.',
+  },
+];
+const typedPhrases = featured.length
+  ? featured.map((stream) => `${stream.name} colleges`)
+  : ['a college'];
 const states = ['Uttar Pradesh', 'Delhi', 'Maharashtra', 'Karnataka', 'Tamil Nadu', 'Rajasthan', 'Gujarat', 'Bihar'];
 const familyPaths = [
-  {
-    href: '/predictor',
-    title: 'Check a rank',
-    text: 'Engineering seats from the official 2026 JoSAA and CSAB closing ranks.',
-  },
-  {
-    href: '/courses',
-    title: 'Fees and courses',
-    text: 'Open a course and the colleges listed with it.',
-  },
-  {
-    href: '/scholarships',
-    title: 'Scholarships',
-    text: 'Open the scholarship list.',
-  },
+  { href: '/courses', title: 'Courses', text: 'Fees and the colleges listed with each course.' },
+  { href: '/exams', title: 'Exams', text: 'Entrance exams in the catalogue, with dates when they are published.' },
+  { href: '/scholarships', title: 'Scholarships', text: 'The scholarship list.' },
 ];
 ---
 
@@ -41,94 +66,96 @@ const familyPaths = [
   title="Admission Setu"
   description="Search colleges, courses, and exams on Admission Setu. Setu Predictor uses the official 2026 JoSAA and CSAB closing ranks."
 >
-  <section class="relative overflow-hidden bg-[linear-gradient(118deg,#fff7f1_0%,#f8fbff_48%,#eef5ff_100%)]">
-    <div class="pointer-events-none absolute -left-16 top-0 h-56 w-56 rounded-full bg-orange-200/70 blur-3xl"></div>
-    <div class="pointer-events-none absolute right-0 top-8 h-64 w-64 rounded-full bg-sky-200/80 blur-3xl"></div>
-    <div class="relative mx-auto grid max-w-6xl items-stretch gap-6 px-4 py-8 md:gap-10 md:py-16 lg:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.8fr)]">
-      <div class="min-w-0">
-        <h1 class="max-w-3xl text-4xl font-black tracking-tight text-slate-900 sm:text-5xl">
-          Discover your ideal path
-        </h1>
-        <p class="mt-4 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">
-          Search a college, a course, or a city. Open a stream when you already know the field.
-        </p>
-        <form action="/colleges" method="get" class="mt-5 flex max-w-xl flex-col gap-2 sm:flex-row sm:items-center sm:gap-0 sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:p-1 sm:shadow-sm" role="search">
-          <label class="sr-only" for="hero-search">Search colleges, courses, cities, or states</label>
-          <input
-            id="hero-search"
-            type="search"
-            name="q"
-            placeholder="Search colleges, courses, cities, or states"
-            class="h-12 min-w-0 flex-1 rounded-2xl border border-slate-200 bg-white px-4 outline-none focus:border-orange-400 sm:rounded-none sm:border-0 sm:focus:border-transparent"
-          />
-          <button type="submit" class="h-12 rounded-2xl bg-orange-500 px-5 font-semibold text-white hover:bg-orange-600 sm:rounded-xl sm:px-6">Search</button>
-        </form>
-        {
-          home?.suggestions.length ? (
-            <div class="mt-4">
-              <p class="text-sm font-semibold text-slate-700">Suggested searches</p>
-              <div class="mt-2 flex flex-wrap gap-2">
-                {home.suggestions.map((item) => (
-                  <a href={item.href} class="rounded-full border border-orange-200 bg-white px-3 py-1.5 text-sm font-medium text-orange-700 hover:bg-orange-50">
-                    {item.label}
-                  </a>
-                ))}
-              </div>
-            </div>
-          ) : null
-        }
-      </div>
-      <a href="/predictor" class="flex h-full flex-col justify-between rounded-3xl bg-slate-950 p-5 text-white shadow-lg shadow-slate-900/10 sm:p-6">
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-[0.16em] text-orange-300">Setu Predictor</p>
-          <p class="mt-3 text-2xl font-bold leading-snug">India’s most trusted rank predictor</p>
-          <p class="mt-3 text-sm leading-6 text-slate-300">India’s best prediction for 2027. Engineering seats use the official 2026 JoSAA and CSAB closing ranks.</p>
-          <p class="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
-            <span class="rounded-full bg-white/10 px-2.5 py-1">JoSAA</span>
-            <span class="rounded-full bg-white/10 px-2.5 py-1">CSAB</span>
-            <span class="rounded-full bg-white/10 px-2.5 py-1">2026 ranks</span>
-          </p>
-        </div>
-        <span class="mt-6 inline-flex h-11 items-center justify-center rounded-full bg-orange-500 px-5 text-sm font-semibold text-white hover:bg-orange-600">Check your rank</span>
-      </a>
+  <section class="relative isolate min-h-[22rem] overflow-hidden bg-slate-900">
+    {heroImage && <img src={heroImage} alt="" class="absolute inset-0 -z-10 h-full w-full object-cover" />}
+    <div class="absolute inset-0 -z-10 bg-slate-950/60"></div>
+    <div class="mx-auto flex max-w-4xl flex-col items-center justify-center px-4 py-8 text-center sm:min-h-[22rem] sm:py-16">
+      <h1 class="w-full text-[1.35rem] font-bold leading-none tracking-tight text-white sm:text-4xl sm:leading-tight lg:text-5xl">
+        <span class="block whitespace-nowrap sm:inline sm:whitespace-normal">
+          Find <span class="inline-block rounded bg-orange-500 px-[0.28em] py-[0.08em] align-baseline text-white" data-typed data-phrases={JSON.stringify(typedPhrases)}>{typedPhrases[0]}</span>
+        </span>
+        <span class="mt-2 block sm:mt-0 sm:inline"> in India</span>
+      </h1>
+      <form action="/colleges" method="get" class="mt-5 flex w-full max-w-3xl overflow-hidden rounded-md bg-white shadow-lg sm:mt-8" role="search">
+        <label class="sr-only" for="hero-search">Search colleges, courses, cities, or states</label>
+        <input
+          id="hero-search"
+          type="search"
+          name="q"
+          placeholder="Search colleges, courses, or states"
+          class="h-12 min-w-0 flex-1 border-0 bg-white px-4 text-base text-slate-900 outline-none"
+        />
+        <button type="submit" class="h-12 shrink-0 bg-orange-500 px-4 text-sm font-semibold text-white hover:bg-orange-600 sm:px-8">Search</button>
+      </form>
+      {
+        home?.suggestions.length ? (
+          <div class="mt-4 flex w-full max-w-3xl flex-wrap justify-center gap-2 sm:mt-5" data-chip-row>
+            {home.suggestions.map((item) => (
+              <a href={item.href} class="inline-flex min-h-10 shrink-0 items-center rounded-full bg-slate-950/55 px-3 text-sm font-medium text-white ring-1 ring-white/35 backdrop-blur-sm hover:bg-white hover:text-orange-700">{item.label}</a>
+            ))}
+          </div>
+        ) : null
+      }
     </div>
   </section>
 
-  <main class="mx-auto max-w-6xl space-y-10 px-4 py-8 md:space-y-14 md:py-12">
-    {error && <p class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
-    <section>
-      <h2 class="text-2xl font-black tracking-tight text-slate-900">Start from your exam</h2>
-      <p class="mt-1 text-sm text-slate-600">The exams students and parents ask for first.</p>
-      <div class="mt-4 flex flex-wrap gap-2">
-        {entranceExams.map((name) => (
-          <a href={`/exams?q=${encodeURIComponent(name)}`} class="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:border-orange-300 hover:text-orange-700">
-            {name}
-          </a>
-        ))}
+  <main class="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:space-y-12 sm:py-10" data-home>
+    {error && <p class="border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+    <section aria-labelledby="predictor-heading" class="rounded-3xl border border-orange-200 bg-orange-50 px-4 py-5 sm:px-6 sm:py-6">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h2 id="predictor-heading" class="rounded-lg bg-orange-500 px-2.5 py-1 text-xl font-bold text-white">Setu Predictor</h2>
+        <span class="rounded-full bg-white px-3 py-1 text-sm font-semibold text-orange-700 ring-1 ring-orange-200">Try free</span>
       </div>
+      <p class="mt-3 text-sm text-slate-700">Pick an exam and check colleges from the official 2026 closing ranks.</p>
+      <ul class="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3">
+        {predictors.map((exam) => (
+          <li>
+            <a href={exam.href} class="flex h-full min-h-16 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm hover:border-orange-300">
+              <span class="min-w-0 flex-1">
+                <span class="block text-base font-semibold text-slate-950">{exam.label}</span>
+                <span class="mt-1 block text-sm leading-5 text-slate-600">{exam.note}</span>
+              </span>
+              <span class="inline-flex h-9 shrink-0 items-center rounded-full bg-orange-500 px-3 text-sm font-semibold text-white">Open</span>
+            </a>
+          </li>
+        ))}
+      </ul>
     </section>
     {
       featured.length ? (
         <section>
-          <h2 class="text-2xl font-black tracking-tight text-slate-900">Choose a stream</h2>
-          <p class="mt-1 text-sm text-slate-600">Start with the field you want.</p>
-          <div class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {featured.map((stream) => (
-              <a href={stream.href} class:list={['group relative flex min-h-[11.5rem] flex-col justify-end overflow-hidden rounded-3xl border border-slate-200 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md', stream.image ? 'bg-slate-900' : 'bg-white']}>
-                {stream.image && <img src={stream.image} alt="" class="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" loading="lazy" />}
-                {stream.image && <span class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/45 to-slate-950/15"></span>}
-                <span class:list={['relative p-4', stream.image ? 'text-white' : 'text-slate-900']}>
-                  <span class="block text-lg font-bold">{stream.name}</span>
-                  <span class:list={['mt-1 block text-sm', stream.image ? 'text-white/80' : 'text-slate-500']}>{number.format(stream.count)} colleges</span>
-                </span>
-              </a>
-            ))}
+          <h2 class="text-center text-2xl font-semibold text-slate-950">Select a stream</h2>
+          <div class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {featured.map((stream) => {
+              const courses = coursesFor(stream.name);
+              return (
+                <article class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                  <a href={stream.href} class:list={['relative flex min-h-[9rem] flex-col justify-end overflow-hidden sm:min-h-[10.5rem]', stream.image ? 'bg-slate-900' : 'bg-slate-100']}>
+                    {stream.image && <img src={stream.image} alt="" class="absolute inset-0 h-full w-full object-cover" loading="lazy" />}
+                    {stream.image && <span class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent"></span>}
+                    <span class:list={['relative p-4', stream.image ? 'text-white' : 'text-slate-950']}>
+                      <span class="block text-lg font-semibold">{stream.name}</span>
+                      <span class:list={['mt-0.5 block text-sm', stream.image ? 'text-white/85' : 'text-slate-500']}>{number.format(stream.count)} colleges</span>
+                    </span>
+                  </a>
+                  {
+                    courses.length > 0 && (
+                      <ul class="px-3 py-2 text-sm sm:px-4 sm:py-3">
+                        {courses.map((course) => (
+                          <li><a href={course.href} class="block py-1.5 text-slate-700 hover:text-orange-700">{course.label}</a></li>
+                        ))}
+                      </ul>
+                    )
+                  }
+                </article>
+              );
+            })}
           </div>
           {
             moreStreams.length ? (
-              <div class="mt-4 flex flex-wrap gap-2">
+              <div class="no-scrollbar mt-4 flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
                 {moreStreams.map((stream) => (
-                  <a href={stream.href} class="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 hover:border-orange-300">
+                  <a href={stream.href} class="inline-flex min-h-10 shrink-0 items-center rounded-full border border-slate-200 bg-white px-3 text-sm text-slate-800 hover:border-orange-300 hover:text-orange-700">
                     {stream.name}
                     <span class="text-slate-500"> {number.format(stream.count)}</span>
                   </a>
@@ -136,11 +163,11 @@ const familyPaths = [
               </div>
             ) : null
           }
-          <div class="mt-6">
-            <h3 class="text-sm font-semibold text-slate-900">Colleges by state</h3>
-            <div class="mt-3 flex flex-wrap gap-2">
+          <div class="mt-8 rounded-2xl bg-orange-50 px-4 py-5 sm:px-6">
+            <h3 class="text-sm font-semibold text-slate-950">Colleges by state</h3>
+            <div class="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
               {states.map((state) => (
-                <a href={`/colleges?state=${encodeURIComponent(state)}`} class="rounded-full bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-orange-50 hover:text-orange-700">
+                <a href={`/colleges?state=${encodeURIComponent(state)}`} class="flex min-h-11 items-center justify-center rounded-full border border-orange-200 bg-white px-3 text-sm font-medium text-orange-700 hover:border-orange-500 hover:bg-orange-500 hover:text-white sm:min-h-0 sm:py-1.5">
                   {state}
                 </a>
               ))}
@@ -153,22 +180,22 @@ const familyPaths = [
       home?.colleges.length ? (
         <section>
           <div class="flex items-end justify-between gap-3">
-            <h2 class="text-2xl font-black tracking-tight text-slate-900">Top colleges</h2>
+            <h2 class="text-xl font-semibold text-slate-950">Top colleges</h2>
             <a href="/colleges" class="shrink-0 text-sm font-semibold text-orange-600">View all</a>
           </div>
           <div class="mt-4" data-college-slider>
-            <div class="overflow-hidden">
-              <div class="flex w-full transition-transform duration-700 ease-out md:grid md:grid-cols-2 md:gap-4 xl:grid-cols-4" data-track>
-                {home.colleges.map((college) => (
-                  <div class="w-full min-w-full shrink-0 basis-full md:w-auto md:min-w-0 md:shrink md:basis-auto" data-slide>
-                    <CollegeCard college={college} />
-                  </div>
-                ))}
-              </div>
+            <div class="no-scrollbar -mx-4 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-2 md:items-stretch md:gap-4 md:overflow-visible md:px-0 xl:grid-cols-4" data-track>
+              {home.colleges.map((college) => (
+                <div class="w-[86%] shrink-0 snap-start md:w-auto md:min-w-0 md:shrink" data-slide>
+                  <CollegeCard college={college} />
+                </div>
+              ))}
             </div>
-            <div class="mt-4 flex items-center justify-center gap-2 md:hidden" data-dots>
+            <div class="mt-1 flex items-center justify-center md:hidden" data-dots>
               {home.colleges.map((_, index) => (
-                <button type="button" class="h-2 w-2 rounded-full bg-slate-300" data-dot={index} aria-label={`Show college ${index + 1}`}></button>
+                <button type="button" class="grid h-11 w-6 place-items-center" data-dot={index} aria-label={`Show college ${index + 1}`}>
+                  <span data-dot-mark class:list={['h-2 rounded-full', index === 0 ? 'w-5 bg-orange-500' : 'w-2 bg-slate-300']}></span>
+                </button>
               ))}
             </div>
           </div>
@@ -176,14 +203,12 @@ const familyPaths = [
       ) : null
     }
     <section>
-      <h2 class="text-2xl font-black tracking-tight text-slate-900">Before you decide</h2>
-      <p class="mt-1 text-sm text-slate-600">The three questions families ask after the college list.</p>
-      <div class="mt-5 grid gap-3 md:grid-cols-3">
+      <h2 class="text-xl font-semibold text-slate-950">Also in the catalogue</h2>
+      <div class="mt-4 grid gap-3 md:grid-cols-3">
         {familyPaths.map((item) => (
-          <a href={item.href} class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-orange-200 hover:shadow-md">
-            <span class="block text-lg font-bold text-slate-900">{item.title}</span>
+          <a href={item.href} class="rounded-2xl border border-slate-200 bg-white p-4 hover:border-orange-300 sm:p-5">
+            <span class="block text-base font-semibold text-slate-950">{item.title}</span>
             <span class="mt-2 block text-sm leading-6 text-slate-600">{item.text}</span>
-            <span class="mt-4 block text-sm font-semibold text-orange-600">Open</span>
           </a>
         ))}
       </div>
@@ -196,55 +221,141 @@ const familyPaths = [
     const dots = root ? [...root.querySelectorAll<HTMLButtonElement>('[data-dot]')] : [];
     const wide = window.matchMedia('(min-width: 768px)');
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (root && track && slides.length > 1) {
-      let index = 0;
-      let timer = 0;
-
-      function paint(next: number) {
-        if (wide.matches) {
-          track.style.transform = '';
-          return;
+    const paintDots = (index: number) => {
+      dots.forEach((dot, dotIndex) => {
+        const mark = dot.querySelector('[data-dot-mark]');
+        if (!(mark instanceof HTMLElement)) return;
+        const current = dotIndex === index;
+        mark.classList.toggle('bg-orange-500', current);
+        mark.classList.toggle('w-5', current);
+        mark.classList.toggle('bg-slate-300', !current);
+        mark.classList.toggle('w-2', !current);
+      });
+    };
+    const activeIndex = () => {
+      if (!track || wide.matches) return 0;
+      let best = 0;
+      let bestDist = Number.POSITIVE_INFINITY;
+      const origin = track.getBoundingClientRect().left;
+      slides.forEach((slide, index) => {
+        const dist = Math.abs(slide.getBoundingClientRect().left - origin);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = index;
         }
-        index = (next + slides.length) % slides.length;
-        track.style.transform = `translate3d(-${index * 100}%, 0, 0)`;
-        dots.forEach((dot, dotIndex) => {
-          const current = dotIndex === index;
-          dot.classList.toggle('bg-orange-500', current);
-          dot.classList.toggle('w-5', current);
-          dot.classList.toggle('bg-slate-300', !current);
-          dot.classList.toggle('w-2', !current);
-        });
-      }
-
-      function stop() {
-        window.clearInterval(timer);
-        timer = 0;
-      }
-
-      function start() {
-        stop();
-        if (wide.matches || motion.matches) return;
-        timer = window.setInterval(() => paint(index + 1), 4200);
-      }
-
+      });
+      return best;
+    };
+    if (root && track && slides.length > 1) {
       dots.forEach((dot) => {
         dot.addEventListener('click', () => {
-          paint(Number(dot.dataset.dot || 0));
-          start();
+          const slide = slides[Number(dot.dataset.dot || 0)];
+          if (!slide) return;
+          const left = track.scrollLeft + slide.getBoundingClientRect().left - track.getBoundingClientRect().left;
+          track.scrollTo({ left, behavior: motion.matches ? 'auto' : 'smooth' });
         });
       });
-      root.addEventListener('pointerenter', (event) => {
-        if (event.pointerType === 'mouse') stop();
-      });
-      root.addEventListener('pointerleave', (event) => {
-        if (event.pointerType === 'mouse') start();
-      });
+      let scrollTimer = 0;
+      track.addEventListener('scroll', () => {
+        window.clearTimeout(scrollTimer);
+        scrollTimer = window.setTimeout(() => paintDots(activeIndex()), 60);
+      }, { passive: true });
       wide.addEventListener('change', () => {
-        paint(0);
-        start();
+        track.scrollLeft = 0;
+        paintDots(0);
+        startColleges();
       });
-      paint(0);
-      start();
+      let collegeTimer = 0;
+      let collegePaused = false;
+      const showCollege = (next: number) => {
+        const slide = slides[(next + slides.length) % slides.length];
+        if (!slide) return;
+        const left = track.scrollLeft + slide.getBoundingClientRect().left - track.getBoundingClientRect().left;
+        track.scrollTo({ left, behavior: motion.matches ? 'auto' : 'smooth' });
+      };
+      function startColleges() {
+        window.clearInterval(collegeTimer);
+        collegeTimer = 0;
+        if (wide.matches || motion.matches) return;
+        collegeTimer = window.setInterval(() => {
+          if (collegePaused) return;
+          showCollege(activeIndex() + 1);
+        }, 3200);
+      }
+      const pauseColleges = () => {
+        collegePaused = true;
+      };
+      const resumeColleges = () => {
+        collegePaused = false;
+        startColleges();
+      };
+      track.addEventListener('pointerdown', pauseColleges);
+      track.addEventListener('pointerup', resumeColleges);
+      track.addEventListener('pointercancel', resumeColleges);
+      paintDots(0);
+      startColleges();
+    }
+
+    const chipRow = document.querySelector<HTMLElement>('[data-chip-row]');
+    if (chipRow && !motion.matches) {
+      let chipTimer = 0;
+      let chipPaused = false;
+      const startChips = () => {
+        window.clearInterval(chipTimer);
+        chipTimer = 0;
+        if (chipRow.scrollWidth <= chipRow.clientWidth + 8) return;
+        chipTimer = window.setInterval(() => {
+          if (chipPaused) return;
+          const max = chipRow.scrollWidth - chipRow.clientWidth;
+          const step = Math.max(120, chipRow.clientWidth * 0.45);
+          const next = chipRow.scrollLeft + step;
+          chipRow.scrollTo({ left: next >= max - 4 ? 0 : next, behavior: 'smooth' });
+        }, 2400);
+      };
+      chipRow.addEventListener('pointerdown', () => {
+        chipPaused = true;
+      });
+      chipRow.addEventListener('pointerup', () => {
+        chipPaused = false;
+      });
+      chipRow.addEventListener('pointercancel', () => {
+        chipPaused = false;
+      });
+      startChips();
+      window.addEventListener('load', startChips);
+      window.setTimeout(startChips, 400);
+    }
+
+    const typed = document.querySelector<HTMLElement>('[data-typed]');
+    if (typed && !motion.matches) {
+      let phrases: string[] = [];
+      try {
+        const parsed = JSON.parse(typed.dataset.phrases || '[]');
+        phrases = Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string' && item) : [];
+      } catch {
+        phrases = [];
+      }
+      if (phrases.length > 1) {
+        let phrase = 0;
+        let index = phrases[0].length;
+        let deleting = true;
+        const tick = () => {
+          const word = phrases[phrase] || '';
+          index = deleting ? Math.max(0, index - 1) : Math.min(word.length, index + 1);
+          typed.textContent = word.slice(0, index) || '\u00a0';
+          let delay = deleting ? 42 : 78;
+          if (!deleting && index === word.length) {
+            deleting = true;
+            delay = 1400;
+          } else if (deleting && index === 0) {
+            deleting = false;
+            phrase = (phrase + 1) % phrases.length;
+            delay = 260;
+          }
+          window.setTimeout(tick, delay);
+        };
+        window.setTimeout(tick, 1400);
+      }
     }
   </script>
 </Base>
