@@ -3,6 +3,8 @@ import '../styles/global.css';
 import Favicon from '../components/Favicon.astro';
 import Mark from '../components/Mark.astro';
 import { brandState } from '../lib/brand';
+import { adminFetch } from '../lib/admin';
+import { accountToken } from '../lib/account';
 
 interface Props {
   title: string;
@@ -36,7 +38,17 @@ const streams = [
 const states = ['Uttar Pradesh', 'Delhi', 'Maharashtra', 'Karnataka', 'Tamil Nadu', 'Rajasthan', 'Gujarat', 'Bihar', 'Punjab', 'Madhya Pradesh'];
 const exams = ['JEE Main', 'JEE Advanced', 'NEET', 'CUET', 'CAT', 'CLAT', 'GATE'];
 const path = Astro.url.pathname;
-const signedIn = Boolean(Astro.cookies.get('setu_staff')?.value);
+const staffOn = Boolean(Astro.cookies.get('setu_staff')?.value);
+let accountName = '';
+const session = accountToken(Astro.cookies);
+if (session) {
+  try {
+    const account = await adminFetch<{ name: string }>(session, '/api/account/me');
+    accountName = account.name.split(' ')[0] || account.name;
+  } catch {
+    accountName = '';
+  }
+}
 const brand = brandState();
 const menuLinks = [
   ['Colleges', '/colleges'],
@@ -78,7 +90,13 @@ function collegeLinks(stream: string) {
         <a href="/" class="min-w-0 flex-1 overflow-hidden" aria-label="Admission Setu">
           <Mark logo={brand.logo} compact />
         </a>
-        <a href={signedIn ? '/admin' : '/admin/login'} class="inline-flex h-9 shrink-0 items-center rounded-full bg-slate-900 px-3.5 text-sm font-semibold text-white">{signedIn ? 'Admin' : 'Login'}</a>
+        {accountName ? (
+          <form method="post" action="/logout">
+            <button type="submit" class="inline-flex h-9 shrink-0 items-center rounded-full bg-slate-900 px-3.5 text-sm font-semibold text-white">Sign out</button>
+          </form>
+        ) : (
+          <a href="/login" class="inline-flex h-9 shrink-0 items-center rounded-full bg-slate-900 px-3.5 text-sm font-semibold text-white">Login</a>
+        )}
         <label for="site-menu" class="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-xl border border-slate-200 text-slate-900" aria-label="Open menu">
           <span class="menu-icon" aria-hidden="true"></span>
         </label>
@@ -105,10 +123,16 @@ function collegeLinks(stream: string) {
             </nav>
           ) : <span></span>
         }
-        <a
-          href={signedIn ? '/admin' : '/admin/login'}
-          class="inline-flex h-10 items-center justify-self-end rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
-        >{signedIn ? 'Admin' : 'Login'}</a>
+        <div class="flex items-center justify-self-end gap-2">
+          {staffOn && <a href="/admin" class="text-sm font-semibold text-slate-600 hover:text-slate-900">Admin</a>}
+          {accountName ? (
+            <form method="post" action="/logout">
+              <button type="submit" class="inline-flex h-10 items-center rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800">{accountName} · Sign out</button>
+            </form>
+          ) : (
+            <a href="/login" class="inline-flex h-10 items-center rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800">Login</a>
+          )}
+        </div>
       </div>
       <div class="mobile-menu hidden border-t border-slate-100 bg-white xl:hidden">
         <div class="mx-auto max-w-6xl space-y-3 px-4 py-4">
@@ -126,10 +150,14 @@ function collegeLinks(stream: string) {
               </a>
             ))}
           </nav>
-          <a
-            href={signedIn ? '/admin' : '/admin/login'}
-            class="flex h-12 items-center justify-center rounded-2xl bg-slate-900 text-sm font-semibold text-white"
-          >{signedIn ? 'Admin' : 'Login'}</a>
+          {staffOn && <a href="/admin" class="flex h-12 items-center justify-center rounded-2xl border border-slate-200 text-sm font-semibold text-slate-800">Admin</a>}
+          {accountName ? (
+            <form method="post" action="/logout">
+              <button type="submit" class="flex h-12 w-full items-center justify-center rounded-2xl bg-slate-900 text-sm font-semibold text-white">Sign out {accountName}</button>
+            </form>
+          ) : (
+            <a href="/login" class="flex h-12 items-center justify-center rounded-2xl bg-slate-900 text-sm font-semibold text-white">Login</a>
+          )}
         </div>
       </div>
     </header>

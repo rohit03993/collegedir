@@ -7,7 +7,7 @@ import { brandState } from '../lib/brand';
 interface Props {
   title: string;
   user: { name: string; role: string };
-  section: 'dashboard' | 'colleges' | 'settings' | 'team' | 'brand' | 'whatsapp';
+  section: 'dashboard' | 'colleges' | 'settings' | 'team' | 'brand' | 'whatsapp' | 'people';
   wide?: boolean;
 }
 
@@ -21,10 +21,11 @@ const settings = user.role === 'admin'
   ? [
       ['brand', '/admin/brand', 'Logo'],
       ['whatsapp', '/admin/whatsapp', 'WhatsApp'],
+      ['people', '/admin/people', 'People'],
       ['team', '/admin/users', 'Team'],
     ]
   : [];
-const inSettings = section === 'settings' || section === 'brand' || section === 'team' || section === 'whatsapp';
+const inSettings = section === 'settings' || section === 'brand' || section === 'team' || section === 'whatsapp' || section === 'people';
 const item = 'flex min-h-11 shrink-0 items-center rounded-xl px-3 text-sm font-semibold';
 ---
 

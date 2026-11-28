@@ -773,10 +773,9 @@ def send_login_code(body: dict, db=Depends(connection)):
     return {"ok": True, "message": result["message"]}
 
 
-@otp_router.post("/verify")
-def verify_login_code(body: dict, db=Depends(connection)):
-    phone = indian_mobile(body.get("phone"))
-    code = re.sub(r"\D", "", str(body.get("code") or ""))
+def accept_login_code(db, raw_phone, raw_code):
+    phone = indian_mobile(raw_phone)
+    code = re.sub(r"\D", "", str(raw_code or ""))
     if phone is None:
         raise HTTPException(status_code=400, detail="Enter a valid 10-digit mobile number.")
     if not re.fullmatch(r"\d{4}", code):
@@ -821,6 +820,12 @@ def verify_login_code(body: dict, db=Depends(connection)):
             (hashlib.sha256(proof.encode()).hexdigest(), row["id"]),
         )
     db.commit()
+    return phone, proof
+
+
+@otp_router.post("/verify")
+def verify_login_code(body: dict, db=Depends(connection)):
+    phone, proof = accept_login_code(db, body.get("phone"), body.get("code"))
     return {"ok": True, "phone": phone, "proof": proof}
 
 

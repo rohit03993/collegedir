@@ -1,0 +1,15 @@
+---
+import { adminFetch } from '../lib/admin';
+import { accountToken, clearAccount } from '../lib/account';
+
+const token = accountToken(Astro.cookies);
+if (token) {
+  try {
+    await adminFetch(token, '/api/account/logout', { method: 'POST' });
+  } catch {
+    // The cookie is cleared either way.
+  }
+}
+clearAccount(Astro.cookies);
+return Astro.redirect('/');
+---

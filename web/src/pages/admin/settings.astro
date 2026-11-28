@@ -18,12 +18,13 @@ if (user.role !== 'admin') return Astro.redirect('/admin');
 const cards = [
   { href: '/admin/brand', title: 'Logo and icon', note: 'Replace the header logo and the icon on the browser tab.' },
   { href: '/admin/whatsapp', title: 'WhatsApp', note: 'Connection, templates, and the inbox for this site’s number.' },
+  { href: '/admin/people', title: 'People', note: 'User ids for WhatsApp sign-in. Adding a number lets that person log in.' },
   { href: '/admin/users', title: 'Team', note: 'Add an editor or an admin, and turn access on or off.' },
 ];
 ---
 
 <Admin title="Settings | Admin" user={user} section="settings">
-  <PageTitle title="Settings" description="The site logo, the browser icon, WhatsApp, and the people who can edit colleges." />
+  <PageTitle title="Settings" description="The site logo, the browser icon, WhatsApp, the people who sign in, and the team that edits colleges." />
   <div class="grid gap-3 sm:grid-cols-2">
     {cards.map((card) => (
       <a href={card.href} class="block rounded-2xl border border-slate-200 bg-white px-5 py-5 hover:border-orange-300">

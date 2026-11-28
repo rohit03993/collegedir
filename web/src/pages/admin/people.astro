@@ -1,0 +1,122 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import PageTitle from '../../components/PageTitle.astro';
+import { ApiError } from '../../lib/api';
+import { adminFetch, fieldClass, tokenFrom } from '../../lib/admin';
+import { prettyPhone } from '../../lib/whatsapp';
+
+const token = tokenFrom(Astro.cookies);
+if (!token) return Astro.redirect('/admin/login');
+
+interface User { name: string; role: string }
+interface Person { id: number; name: string; phone: string; created: string }
+interface Payload { staffPhone: string; items: Person[] }
+
+let me: User;
+try {
+  me = await adminFetch<User>(token, '/api/admin/me');
+} catch {
+  return Astro.redirect('/admin/login');
+}
+if (me.role !== 'admin') return Astro.redirect('/admin');
+
+let error = '';
+let notice = '';
+let staffPhone = '';
+let items: Person[] = [];
+
+async function load() {
+  const payload = await adminFetch<Payload>(token, '/api/admin/accounts');
+  staffPhone = payload.staffPhone;
+  items = payload.items;
+}
+
+try {
+  await load();
+} catch (err) {
+  error = err instanceof ApiError ? err.message : 'People are unavailable.';
+}
+
+if (Astro.request.method === 'POST') {
+  error = '';
+  const form = await Astro.request.formData();
+  const intent = String(form.get('intent') || '');
+  try {
+    if (intent === 'phone') {
+      const saved = await adminFetch<{ phone: string }>(token, '/api/admin/accounts/phone', {
+        method: 'POST',
+        body: JSON.stringify({ phone: String(form.get('phone') || '') }),
+      });
+      staffPhone = saved.phone;
+      notice = saved.phone ? 'Your staff number is saved. It does not replace email sign-in.' : 'Your staff number was cleared.';
+      await load();
+    } else if (intent === 'create') {
+      await adminFetch(token, '/api/admin/accounts', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: String(form.get('name') || ''),
+          phone: String(form.get('phone') || ''),
+        }),
+      });
+      notice = 'Account created. They sign in with a WhatsApp code. No code was sent now.';
+      await load();
+    }
+  } catch (err) {
+    error = err instanceof ApiError ? err.message : 'That change was not saved.';
+  }
+}
+---
+
+<Admin title="People | Admin" user={me} section="people">
+  <a href="/admin/settings" class="text-sm font-semibold text-orange-700 hover:text-orange-800">Settings</a>
+  <PageTitle class="mb-6 mt-2" title="People" description="Each person has one user id and one WhatsApp number. Adding them here lets that number sign in. It does not open the admin." />
+  {notice && <p class="mb-4 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
+  {error && <p class="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+
+  <form method="post" class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+    <input type="hidden" name="intent" value="phone" />
+    <h2 class="text-lg font-semibold text-slate-950">Your staff number</h2>
+    <p class="mt-1 text-sm text-slate-500">One number on this staff account. Email and password still open the admin.</p>
+    <div class="mt-4 flex flex-wrap items-end gap-3">
+      <label class="block text-sm font-medium">
+        WhatsApp number
+        <input name="phone" value={staffPhone.startsWith('91') && staffPhone.length === 12 ? staffPhone.slice(2) : staffPhone} inputmode="numeric" autocomplete="off" placeholder="10-digit mobile" class:list={['mt-1 w-56', fieldClass]} />
+      </label>
+      <button type="submit" class="h-11 rounded-xl bg-slate-950 px-4 text-sm font-semibold text-white">Save number</button>
+    </div>
+  </form>
+
+  <form method="post" class="mt-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+    <input type="hidden" name="intent" value="create" />
+    <h2 class="text-lg font-semibold text-slate-950">Add a person</h2>
+    <div class="mt-4 grid gap-4 sm:grid-cols-2">
+      <label class="block text-sm font-medium">
+        Name
+        <input name="name" required maxlength="60" class:list={['mt-1', fieldClass]} />
+      </label>
+      <label class="block text-sm font-medium">
+        WhatsApp number
+        <input name="phone" required inputmode="numeric" autocomplete="off" placeholder="10-digit mobile" class:list={['mt-1', fieldClass]} />
+      </label>
+    </div>
+    <button type="submit" class="mt-4 h-11 rounded-xl bg-orange-500 px-4 text-sm font-semibold text-white">Create account</button>
+  </form>
+
+  <div class="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    {items.length === 0 ? (
+      <p class="px-4 py-8 text-sm text-slate-600">No one has a user id yet.</p>
+    ) : (
+      <ul class="divide-y divide-slate-100">
+        {items.map((person) => (
+          <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <div>
+              <p class="font-semibold text-slate-950">{person.name}</p>
+              <p class="text-sm text-slate-500">{prettyPhone(person.phone)} · user {person.id}</p>
+            </div>
+            <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">{person.created}</p>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+</Admin>
