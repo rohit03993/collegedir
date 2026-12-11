@@ -522,9 +522,9 @@ function branchHref(name: string) {
           askIdentity && (
             <div data-gate class="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-4 sm:items-center">
               <section role="dialog" aria-modal="true" aria-labelledby="gate-title" class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
-                <p class="text-xs font-semibold uppercase tracking-wide text-orange-600">Confirm on WhatsApp</p>
-                <h2 id="gate-title" class="mt-1 text-2xl font-black tracking-tight text-slate-900">{gateStep === 'code' ? 'Enter the code' : 'The list stays blurred until the code matches'}</h2>
-                <p class="mt-2 text-sm leading-6 text-slate-600">Enter the name and the WhatsApp number. The code is sent only to that number. When the code matches, the account is created and the colleges become clear.</p>
+                <p class="text-xs font-semibold uppercase tracking-wide text-orange-600">WhatsApp verification</p>
+                <h2 id="gate-title" class="mt-1 text-2xl font-black tracking-tight text-slate-900">{gateStep === 'code' ? 'Enter your code' : 'See your college list'}</h2>
+                <p class="mt-2 text-sm leading-6 text-slate-600">{gateStep === 'code' ? `We sent a 4-digit code to ${prettyPhone(gatePhone)}. Enter it to view the colleges for this rank. The code is valid for 5 minutes.` : 'Enter your name and WhatsApp number. We will send a 4-digit code to that number so you can view the colleges for this rank.'}</p>
                 {gateError && <p class="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{gateError}</p>}
                 {gateStep === 'details' ? (
                   <form method="post" class="mt-5 grid gap-4 sm:grid-cols-2">
@@ -564,12 +564,11 @@ function branchHref(name: string) {
                     <input type="hidden" name="crl" value={crl} />
                     <input type="hidden" name="person" value={gateName} />
                     <input type="hidden" name="phone" value={gatePhone} />
-                    <p class="text-sm text-slate-600">The code is on WhatsApp for {prettyPhone(gatePhone)}. It expires in 5 minutes.</p>
                     <label class="block text-sm font-medium text-slate-700">
                       4-digit code
                       <input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]{4}" class={`mt-1 ${field}`} />
                     </label>
-                    <button type="submit" class="h-11 rounded-full bg-orange-500 px-6 text-sm font-semibold text-white hover:bg-orange-600">Show colleges</button>
+                    <button type="submit" class="h-11 rounded-full bg-orange-500 px-6 text-sm font-semibold text-white hover:bg-orange-600">View colleges</button>
                   </form>
                 )}
                 {gateStep === 'code' && (
@@ -586,7 +585,7 @@ function branchHref(name: string) {
                     <input type="hidden" name="crl" value={crl} />
                     <input type="hidden" name="person" value={gateName} />
                     <input type="hidden" name="phone" value={gatePhone} />
-                    <button type="submit" class="text-sm font-semibold text-slate-500">Send a new code</button>
+                    <button type="submit" class="text-sm font-semibold text-slate-500">Resend code</button>
                   </form>
                 )}
               </section>

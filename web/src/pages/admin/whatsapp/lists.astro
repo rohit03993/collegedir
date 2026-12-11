@@ -61,7 +61,7 @@ if (Astro.request.method === 'POST') {
 ---
 
 <Admin title="WhatsApp lists | Admin" user={user} section="whatsapp">
-  <PageTitle class="mb-6" title="Lists" description="These are the people a campaign can message. One person per line: a name and a mobile, or only the mobile." />
+  <PageTitle class="mb-6" title="Lists" description="Save the people a campaign can message. Put one person on each line: a name and a mobile number, or only the mobile number." />
   <WhatsAppNav current="/admin/whatsapp/lists" />
   {notice && <p class="mb-4 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
   {error && <p class="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}

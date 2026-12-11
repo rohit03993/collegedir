@@ -23,7 +23,7 @@ const pill = tone === 'green' ? 'bg-emerald-100 text-emerald-800' : tone === 'am
 const facts = [
   account.qualityLabel ? ['Quality', account.qualityLabel] : null,
   account.limitLabel ? ['Limit', account.limitLabel] : null,
-  ['Started in 24 hours', String(account.people || 0)],
+  ['People reached', String(account.people || 0)],
 ].filter(Boolean) as [string, string][];
 ---
 

@@ -740,7 +740,7 @@ def reply_inbox(body: dict, staff=Depends(require_admin), db=Depends(connection)
         raise HTTPException(status_code=400, detail="Save the connection first.")
     inbox = read_inbox(phone, None, db)
     if not inbox["windowOpen"]:
-        raise HTTPException(status_code=400, detail="The 24-hour reply window is closed. Send an approved template instead.")
+        raise HTTPException(status_code=400, detail="A free reply is allowed for 24 hours after their last message. Send an approved template to continue.")
     status, payload = graph(
         "POST",
         f"{settings['phone_number_id']}/messages",

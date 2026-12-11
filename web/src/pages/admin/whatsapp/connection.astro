@@ -69,7 +69,7 @@ if (Astro.request.method === 'POST' && settings) {
 ---
 
 <Admin title="WhatsApp connection | Admin" user={user} section="whatsapp">
-  <PageTitle class="mb-6" title="Connection" description="Paste the values from Meta Business Manager, WhatsApp, API setup. Both IDs are numbers. Green means Meta accepted this number. Red means the token or the number needs a look." />
+  <PageTitle class="mb-6" title="Connection" description="Paste the values from Meta. Both IDs are numbers. Green means this number is connected. Red means the token or the number needs a check." />
   <WhatsAppNav current="/admin/whatsapp/connection" />
   {notice && <p class="mb-4 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
   {error && <p class="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}

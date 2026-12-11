@@ -43,7 +43,7 @@ const cards = usage
 ---
 
 <Admin title="WhatsApp usage | Admin" user={user} section="whatsapp">
-  <PageTitle class="mb-6" title="Usage" description="The last 30 days, counted from messages stored here. The rupee figures are India’s published estimates. The amount Meta charges is on the WhatsApp Business account." />
+  <PageTitle class="mb-6" title="Usage" description="Messages from the last 30 days. The rupee figures are estimates. The amount charged is on the WhatsApp Business account." />
   <WhatsAppNav current="/admin/whatsapp/usage" />
   {error && <p class="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
   {usage && (

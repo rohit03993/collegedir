@@ -33,18 +33,18 @@ try {
 }
 
 const cards = [
-  { href: '/admin/whatsapp/inbox', title: 'Inbox', note: 'Read replies and answer in a chat, the way WhatsApp does.' },
-  { href: '/admin/whatsapp/templates', title: 'Templates', note: 'Write Marketing, Utility, or Authentication messages and submit them to Meta.' },
+  { href: '/admin/whatsapp/inbox', title: 'Inbox', note: 'Read replies and answer in the chat.' },
+  { href: '/admin/whatsapp/templates', title: 'Templates', note: 'Write a message and submit it for approval.' },
   { href: '/admin/whatsapp/lists', title: 'Lists', note: 'Save names and mobile numbers for a campaign.' },
-  { href: '/admin/whatsapp/campaigns', title: 'Campaigns', note: 'Send one approved template to a whole list, and watch each number.' },
-  { href: '/admin/whatsapp/usage', title: 'Usage', note: 'Messages from the last 30 days and the estimated Meta charge.' },
-  { href: '/admin/whatsapp/connection', title: 'Connection', note: 'The number, the token, and the webhook Meta calls.' },
+  { href: '/admin/whatsapp/campaigns', title: 'Campaigns', note: 'Send one approved message to a saved list.' },
+  { href: '/admin/whatsapp/usage', title: 'Usage', note: 'See the last 30 days and the estimated charge.' },
+  { href: '/admin/whatsapp/connection', title: 'Connection', note: 'Save the WhatsApp number, token, and webhook.' },
 ];
 ---
 
 <Admin title="WhatsApp | Admin" user={user} section="whatsapp">
   <a href="/admin/settings" class="text-sm font-semibold text-orange-700 hover:text-orange-800">Settings</a>
-  <PageTitle class="mb-6 mt-2" title="WhatsApp" description="This site’s own number. Fees, attendance, homework, and birthdays stay in the school CRM." />
+  <PageTitle class="mb-6 mt-2" title="WhatsApp" description="Send messages, read replies, and manage templates for the Admission Setu number." />
   <WhatsAppNav current="/admin/whatsapp" />
   {error && <p class="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
   <WhatsAppStatus account={account} />

@@ -134,7 +134,7 @@ function mark(status: string) {
             <span class="flex h-10 w-10 items-center justify-center rounded-full bg-[#dfe5e7] text-xs font-semibold text-[#54656f]">{current ? initials(current) : selected.slice(-2)}</span>
             <div class="min-w-0 flex-1">
               <h2 class="truncate font-semibold text-[#111b21]">{title}</h2>
-              <p class="truncate text-xs text-[#667781]">{prettyPhone(selected)} · {windowOpen ? 'Reply window open' : 'Reply window closed'}</p>
+              <p class="truncate text-xs text-[#667781]">{prettyPhone(selected)} · {windowOpen ? 'You can reply' : 'Send a template'}</p>
             </div>
           </header>
           {notice && <p class="bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</p>}
@@ -162,7 +162,7 @@ function mark(status: string) {
           ) : (
             <form method="post" class="space-y-2 bg-[#f0f2f5] px-3 py-3">
               <input type="hidden" name="intent" value="template" />
-              <p class="text-xs text-[#667781]">The 24-hour reply window is closed. Send an approved template.</p>
+              <p class="text-xs text-[#667781]">A free reply is allowed for 24 hours after their last message. Send an approved template to continue.</p>
               {templates.length === 0 ? (
                 <p class="text-sm text-[#111b21]">No approved Marketing or Utility template yet. Create one under Templates, then press Sync.</p>
               ) : (
@@ -201,7 +201,7 @@ function mark(status: string) {
       const option = picker?.selectedOptions[0];
       if (preview) preview.textContent = option?.dataset.body || '';
       const count = Number(option?.dataset.variables || 0);
-      if (hint) hint.textContent = count ? `Fill ${count} value(s), one per line.` : 'This message has no variables.';
+      if (hint) hint.textContent = count ? `Enter ${count} ${count === 1 ? 'detail' : 'details'}, one on each line.` : 'This message has no details to fill.';
     };
     picker?.addEventListener('change', showTemplate);
     showTemplate();

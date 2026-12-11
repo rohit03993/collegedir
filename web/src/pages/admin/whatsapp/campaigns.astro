@@ -91,7 +91,7 @@ const open = campaigns.find((item) => item.id === openId);
 ---
 
 <Admin title="WhatsApp campaigns | Admin" user={user} section="whatsapp">
-  <PageTitle class="mb-6" title="Campaigns" description="A campaign sends one approved Marketing or Utility template to a saved list. Meta bills the WhatsApp account. Marketing is about ₹0.86 a person. Utility is about ₹0.12. A reply inside 24 hours is free and is not a campaign." />
+  <PageTitle class="mb-6" title="Campaigns" description="Send one approved message to a saved list. Nothing is sent until you press Send. A marketing message is about ₹0.86 a person. A utility message is about ₹0.12. Meta bills the WhatsApp account." />
   <WhatsAppNav current="/admin/whatsapp/campaigns" />
   {notice && <p class="mb-4 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
   {error && <p class="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
