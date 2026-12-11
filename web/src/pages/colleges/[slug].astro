@@ -61,8 +61,8 @@ const pageNav = college
   : [];
 ---
 
-<Base title={college ? `${college.name} | Admission Setu` : 'College | Admission Setu'} menu={false}>
-  <main class="mx-auto max-w-6xl px-4 py-8">
+<Base title={college ? `${college.name} | Admission Setu` : 'College | Admission Setu'}>
+  <main class="mx-auto max-w-6xl px-4 py-6">
     {
       error && (
         <p class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>
@@ -70,7 +70,14 @@ const pageNav = college
     }
     {
       college && (
-        <article class="space-y-8">
+        <article class="space-y-6">
+          <nav class="text-sm text-slate-500" aria-label="Breadcrumb">
+            <a href="/" class="font-medium hover:text-slate-800">Home</a>
+            <span aria-hidden="true"> / </span>
+            <a href="/colleges" class="font-medium hover:text-slate-800">Colleges</a>
+            <span aria-hidden="true"> / </span>
+            <span class="text-slate-800">{college.name}</span>
+          </nav>
           <header class="rounded-3xl border border-slate-200 bg-white">
             <div class="relative bg-slate-100">
               {
@@ -156,11 +163,11 @@ const pageNav = college
 
           {
             pageNav.length > 1 && (
-              <nav id="college-sections" class="sticky top-20 z-30 max-w-full rounded-2xl border border-slate-200 bg-white p-2">
+              <nav id="college-sections" class="sticky top-16 z-30 max-w-full rounded-2xl border border-slate-200 bg-white p-2">
                 <p class="college-stick-name mb-1 hidden truncate px-1 text-sm font-bold text-slate-900">{college.name}</p>
-                <div class="flex flex-wrap gap-1.5">
+                <div class="no-scrollbar flex gap-1.5 overflow-x-auto">
                   {pageNav.map(([id, label]) => (
-                    <a href={`#${id}`} class="rounded-full border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-orange-200 hover:bg-orange-50 hover:text-orange-700">{label}</a>
+                    <a href={`#${id}`} class="shrink-0 rounded-full border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-orange-200 hover:bg-orange-50 hover:text-orange-700">{label}</a>
                   ))}
                 </div>
               </nav>
@@ -171,9 +178,9 @@ const pageNav = college
             gallery.length > 0 && (
               <section id="gallery" class="college-anchor rounded-3xl border border-slate-200 bg-white p-5 md:p-8">
                 <h2 class="text-xl font-bold">Campus gallery</h2>
-                <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-gallery>
                   {preview.map((photo) => (
-                    <img src={photo} alt="" class="aspect-[16/10] w-full rounded-2xl bg-slate-100 object-cover" loading="lazy" onerror="this.remove()" />
+                    <img src={photo} alt="" class="aspect-[16/10] w-full rounded-2xl object-cover" loading="lazy" onerror="this.remove()" />
                   ))}
                 </div>
                 {
@@ -184,7 +191,7 @@ const pageNav = college
                       </summary>
                       <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         {rest.map((photo) => (
-                          <img src={photo} alt="" class="aspect-[16/10] w-full rounded-2xl bg-slate-100 object-cover" loading="lazy" onerror="this.remove()" />
+                          <img src={photo} alt="" class="aspect-[16/10] w-full rounded-2xl object-cover" loading="lazy" onerror="this.remove()" />
                         ))}
                       </div>
                     </details>
@@ -292,5 +299,14 @@ const pageNav = college
       document.addEventListener('scroll', mark, { passive: true });
       mark();
     }
+    document.querySelectorAll('#gallery img').forEach(function (img) {
+      const drop = function () {
+        img.remove();
+        const gallery = document.getElementById('gallery');
+        if (gallery && !gallery.querySelector('img')) gallery.remove();
+      };
+      img.addEventListener('error', drop);
+      if (img.complete && img.naturalWidth === 0) drop();
+    });
   </script>
 </Base>

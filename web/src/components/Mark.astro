@@ -11,13 +11,14 @@ const { logo = '', light = false, compact = false, short = false, large = false 
 ---
 
 {
-  logo && !light ? (
+  logo ? (
     <img
       src={logo}
       alt="Admission Setu"
       class:list={[
         'w-auto object-contain object-left',
-        large ? 'h-11 max-w-[13rem]' : 'h-9 max-w-full',
+        light && 'rounded-lg bg-white px-2.5 py-1.5',
+        large || light ? 'h-11 max-w-[13rem]' : 'h-9 max-w-full',
       ]}
     />
   ) : (

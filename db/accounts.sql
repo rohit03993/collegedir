@@ -18,6 +18,20 @@ CREATE TABLE IF NOT EXISTS account_sessions (
 
 CREATE INDEX IF NOT EXISTS account_sessions_account_idx ON account_sessions (account_id);
 
+CREATE TABLE IF NOT EXISTS account_predictions (
+    account_id bigint PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+    exam text NOT NULL,
+    category text NOT NULL,
+    gender text NOT NULL,
+    home_state text NOT NULL,
+    input_type text NOT NULL,
+    rank integer,
+    percentile numeric,
+    marks numeric,
+    crl integer,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 ALTER TABLE staff ADD COLUMN IF NOT EXISTS phone text NOT NULL DEFAULT '';
 
 CREATE UNIQUE INDEX IF NOT EXISTS staff_phone_idx ON staff (phone) WHERE phone <> '';

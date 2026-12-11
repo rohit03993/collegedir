@@ -1,10 +1,13 @@
 """Public WhatsApp sign-in. Staff email login stays on /api/admin."""
 
+from urllib.parse import urlencode
+
 from fastapi import APIRouter, Depends, Header, HTTPException
 from psycopg.errors import UniqueViolation
 
 from api.admin import connection, require_admin
 from api.auth import expiry, new_token
+from api.predictor import student_from_form
 from api.whatsapp import (
     _account,
     _column_ready,
@@ -233,9 +236,207 @@ def verify(body: dict, db=Depends(connection)):
     return {"token": token, "kind": "account", "account": _public(row)}
 
 
+@router.post("/gate")
+def gate(body: dict, db=Depends(connection)):
+    """Name and phone first. WhatsApp sends the code to that number. The account is created after the code matches."""
+    _accounts_ready(db)
+    phone = indian_mobile(body.get("phone"))
+    if phone is None:
+        raise HTTPException(status_code=400, detail="Enter a valid 10-digit mobile number.")
+    name = person_name(body.get("name"))
+    code = str(body.get("code") or "").strip()
+    if not code:
+        problem = channel_problem(db)
+        if problem:
+            raise HTTPException(status_code=503, detail=problem)
+        send_otp(db, phone, "login")
+        return {"step": "code", "phone": phone, "name": name}
+    phone, _proof = accept_login_code(db, phone, code)
+    row = _find(db, phone)
+    if row is None:
+        try:
+            with db.cursor() as cursor:
+                cursor.execute(
+                    "INSERT INTO accounts (phone, name) VALUES (%s, %s) RETURNING id, phone, name",
+                    (phone, name),
+                )
+                row = cursor.fetchone()
+            db.commit()
+        except UniqueViolation:
+            db.rollback()
+            row = _find(db, phone)
+            if row is None:
+                raise HTTPException(status_code=400, detail="That number could not be saved. Ask for a new code.")
+    token = _open_session(db, row["id"])
+    return {"token": token, "kind": "account", "account": _public(row), "step": "ready"}
+
+
+PREDICTION_SQL = """
+CREATE TABLE IF NOT EXISTS account_predictions (
+    account_id bigint PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+    exam text NOT NULL,
+    category text NOT NULL,
+    gender text NOT NULL,
+    home_state text NOT NULL,
+    input_type text NOT NULL,
+    rank integer,
+    percentile numeric,
+    marks numeric,
+    crl integer,
+    updated_at timestamptz NOT NULL DEFAULT now()
+)
+"""
+CATEGORY_LABELS = {
+    "OPEN": "General",
+    "EWS": "EWS",
+    "OBC-NCL": "OBC-NCL",
+    "SC": "SC",
+    "ST": "ST",
+}
+
+
+def _ensure_predictions(db):
+    _accounts_ready(db)
+    with db.cursor() as cursor:
+        cursor.execute(PREDICTION_SQL)
+    db.commit()
+
+
+def _number(value):
+    if value is None:
+        return None
+    number = float(value)
+    return int(number) if number.is_integer() else number
+
+
+def _stored_check(body):
+    try:
+        student = student_from_form(
+            str(body.get("exam") or ""),
+            str(body.get("rank") or ""),
+            str(body.get("category") or ""),
+            str(body.get("gender") or ""),
+            str(body.get("home_state") or ""),
+            str(body.get("crl") or ""),
+            str(body.get("input_type") or "rank"),
+            str(body.get("percentile") or ""),
+            str(body.get("marks") or ""),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    kind = str(body.get("input_type") or "rank").strip().lower()
+    if kind not in ("rank", "percentile", "marks"):
+        kind = "rank"
+    return {
+        "exam": student["exam"],
+        "category": student["category"],
+        "gender": student["gender"],
+        "home_state": student["home_state"],
+        "input_type": kind,
+        "rank": student["rank"] if kind == "rank" else None,
+        "percentile": _number(body.get("percentile")) if kind == "percentile" else None,
+        "marks": _number(body.get("marks")) if kind == "marks" else None,
+        "crl": student["crl"] if student["exam"] == "JEE Main" and student["category"] != "OPEN" else None,
+    }
+
+
+def _prediction_public(row):
+    if row is None:
+        return {"saved": False}
+    pairs = {
+        "exam": row["exam"],
+        "category": row["category"],
+        "gender": row["gender"],
+        "home_state": row["home_state"],
+        "input_type": row["input_type"],
+    }
+    if row["input_type"] == "percentile" and row["percentile"] is not None:
+        pairs["percentile"] = _number(row["percentile"])
+    elif row["input_type"] == "marks" and row["marks"] is not None:
+        pairs["marks"] = _number(row["marks"])
+    elif row["rank"] is not None:
+        pairs["rank"] = row["rank"]
+    if row["crl"] is not None and row["category"] != "OPEN":
+        pairs["crl"] = row["crl"]
+    entered = row["rank"]
+    if row["input_type"] == "percentile":
+        entered = _number(row["percentile"])
+    elif row["input_type"] == "marks":
+        entered = _number(row["marks"])
+    return {
+        "saved": True,
+        "exam": row["exam"],
+        "category": CATEGORY_LABELS.get(row["category"], row["category"]),
+        "gender": "Female" if row["gender"] == "female" else "Male",
+        "homeState": row["home_state"],
+        "inputType": row["input_type"],
+        "entered": entered,
+        "href": "/predictor?" + urlencode(pairs),
+        "savedOn": row["updated_at"].strftime("%d %b %Y"),
+    }
+
+
 @router.get("/me")
 def me(account=Depends(current_account)):
     return _public(account)
+
+
+@router.get("/prediction")
+def read_prediction(account=Depends(current_account), db=Depends(connection)):
+    _ensure_predictions(db)
+    with db.cursor() as cursor:
+        cursor.execute("SELECT * FROM account_predictions WHERE account_id = %s", (account["id"],))
+        row = cursor.fetchone()
+    return _prediction_public(row)
+
+
+@router.put("/prediction")
+def save_prediction(body: dict, account=Depends(current_account), db=Depends(connection)):
+    _ensure_predictions(db)
+    saved = _stored_check(body)
+    with db.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO account_predictions (
+                account_id, exam, category, gender, home_state, input_type, rank, percentile, marks, crl, updated_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+            ON CONFLICT (account_id) DO UPDATE SET
+                exam = EXCLUDED.exam,
+                category = EXCLUDED.category,
+                gender = EXCLUDED.gender,
+                home_state = EXCLUDED.home_state,
+                input_type = EXCLUDED.input_type,
+                rank = EXCLUDED.rank,
+                percentile = EXCLUDED.percentile,
+                marks = EXCLUDED.marks,
+                crl = EXCLUDED.crl,
+                updated_at = now()
+            """,
+            (
+                account["id"],
+                saved["exam"],
+                saved["category"],
+                saved["gender"],
+                saved["home_state"],
+                saved["input_type"],
+                saved["rank"],
+                saved["percentile"],
+                saved["marks"],
+                saved["crl"],
+            ),
+        )
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("")
+def withdraw(account=Depends(current_account), db=Depends(connection)):
+    _accounts_ready(db)
+    with db.cursor() as cursor:
+        cursor.execute("DELETE FROM accounts WHERE id = %s", (account["id"],))
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/logout")

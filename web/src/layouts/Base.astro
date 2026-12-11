@@ -91,6 +91,9 @@ function collegeLinks(stream: string) {
           <Mark logo={brand.logo} compact />
         </a>
         {accountName ? (
+          <a href="/account" class="inline-flex h-9 shrink-0 items-center text-sm font-semibold text-slate-800">My result</a>
+        ) : null}
+        {accountName ? (
           <form method="post" action="/logout">
             <button type="submit" class="inline-flex h-9 shrink-0 items-center rounded-full bg-slate-900 px-3.5 text-sm font-semibold text-white">Sign out</button>
           </form>
@@ -126,6 +129,9 @@ function collegeLinks(stream: string) {
         <div class="flex items-center justify-self-end gap-2">
           {staffOn && <a href="/admin" class="text-sm font-semibold text-slate-600 hover:text-slate-900">Admin</a>}
           {accountName ? (
+            <a href="/account" class="text-sm font-semibold text-slate-700 hover:text-orange-700">My result</a>
+          ) : null}
+          {accountName ? (
             <form method="post" action="/logout">
               <button type="submit" class="inline-flex h-10 items-center rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800">{accountName} · Sign out</button>
             </form>
@@ -150,6 +156,7 @@ function collegeLinks(stream: string) {
               </a>
             ))}
           </nav>
+          {accountName && <a href="/account" class="flex h-12 items-center rounded-xl px-3 text-base font-semibold text-slate-800 hover:bg-slate-50">My result</a>}
           {staffOn && <a href="/admin" class="flex h-12 items-center justify-center rounded-2xl border border-slate-200 text-sm font-semibold text-slate-800">Admin</a>}
           {accountName ? (
             <form method="post" action="/logout">
