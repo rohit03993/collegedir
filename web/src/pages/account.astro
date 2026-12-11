@@ -3,6 +3,7 @@ import Base from '../layouts/Base.astro';
 import { accountToken, clearAccount } from '../lib/account';
 import { ApiError } from '../lib/api';
 import { adminFetch } from '../lib/admin';
+import { changeChoices, choiceFromForm, readChoices, writeChoices, type SavedChoice } from '../lib/choices';
 
 const token = accountToken(Astro.cookies);
 if (!token) return Astro.redirect('/login?next=/account');
@@ -29,11 +30,25 @@ type Saved = {
 };
 
 let saved: Saved = { saved: false };
+let choices: SavedChoice[] = [];
 let error = '';
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  if (String(form.get('intent') || '') === 'withdraw' && form.get('confirm') === 'yes') {
+  const intent = String(form.get('intent') || '');
+  if (intent.startsWith('choice-')) {
+    try {
+      const current = await readChoices(token);
+      const changed = changeChoices(current.choices, intent, choiceFromForm(form));
+      if (changed.error) error = changed.error;
+      else {
+        await writeChoices(token, changed.choices);
+        return Astro.redirect('/account');
+      }
+    } catch (err) {
+      error = err instanceof ApiError ? err.message : 'The choice list could not be saved.';
+    }
+  } else if (intent === 'withdraw' && form.get('confirm') === 'yes') {
     try {
       await adminFetch(token, '/api/account', { method: 'DELETE' });
       clearAccount(Astro.cookies);
@@ -41,7 +56,7 @@ if (Astro.request.method === 'POST') {
     } catch (err) {
       error = err instanceof ApiError ? err.message : 'The account could not be deleted.';
     }
-  } else if (String(form.get('intent') || '') === 'withdraw') {
+  } else if (intent === 'withdraw') {
     error = 'Tick the box to confirm that the account and the saved result should be deleted.';
   }
 }
@@ -55,8 +70,14 @@ try {
       ? err.message
       : 'The saved result could not be loaded.';
 }
+try {
+  choices = (await readChoices(token)).choices;
+} catch {
+  choices = [];
+}
 
 const enteredLabel = saved.inputType === 'percentile' ? 'Percentile' : saved.inputType === 'marks' ? 'Marks' : 'Rank';
+const number = new Intl.NumberFormat('en-IN');
 ---
 
 <Base title="My result | Admission Setu">
@@ -78,14 +99,45 @@ const enteredLabel = saved.inputType === 'percentile' ? 'Percentile' : saved.inp
         <a href="/predictor" class="mt-4 inline-flex text-sm font-semibold text-orange-600">Check a rank</a>
       </section>
     )}
+    <section class="mt-6 rounded-3xl border border-slate-200 bg-white p-5 md:p-8">
+      <h2 class="text-lg font-bold text-slate-900">My choices</h2>
+      <p class="mt-2 text-sm text-slate-600">The first seat is the one you want most. Saved {choices.length} of 40.</p>
+      {
+        choices.length === 0 ? (
+          <p class="mt-4 text-sm text-slate-600">No seat is saved yet. Open a rank result and use Save on a branch.</p>
+        ) : (
+          <ol class="mt-4 space-y-2">
+            {choices.map((choice, index) => (
+              <li class="flex flex-col gap-2 rounded-xl bg-slate-50 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold text-slate-900">
+                    {index + 1}. {choice.slug ? <a href={`/colleges/${encodeURIComponent(choice.slug)}`} class="hover:text-orange-600">{choice.college}</a> : choice.college}
+                  </p>
+                  <p class="text-xs text-slate-600">{choice.branch}{choice.chance ? ` · ${choice.chance}` : ''}{choice.closingRank ? ` · Closing ${number.format(choice.closingRank)}` : ''}</p>
+                </div>
+                <div class="flex gap-3 text-xs font-semibold text-slate-500">
+                  {index > 0 && (
+                    <form method="post"><input type="hidden" name="intent" value="choice-up" /><input type="hidden" name="seat_key" value={choice.seatKey} /><button type="submit" class="hover:text-slate-900">Move up</button></form>
+                  )}
+                  {index < choices.length - 1 && (
+                    <form method="post"><input type="hidden" name="intent" value="choice-down" /><input type="hidden" name="seat_key" value={choice.seatKey} /><button type="submit" class="hover:text-slate-900">Move down</button></form>
+                  )}
+                  <form method="post"><input type="hidden" name="intent" value="choice-remove" /><input type="hidden" name="seat_key" value={choice.seatKey} /><button type="submit" class="text-red-600">Remove</button></form>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )
+      }
+    </section>
     <section class="mt-6 rounded-3xl border border-red-200 bg-white p-5 md:p-8">
       <h2 class="text-lg font-bold text-slate-900">Withdraw consent</h2>
-      <p class="mt-2 text-sm leading-6 text-slate-600">This deletes the account and the saved rank result. The college pages stay. You can sign in again later with the same number, and that starts a new account.</p>
+      <p class="mt-2 text-sm leading-6 text-slate-600">This deletes the account, the saved rank result, and the choice list. The college pages stay. You can sign in again later with the same number, and that starts a new account.</p>
       <form method="post" class="mt-4 space-y-3">
         <input type="hidden" name="intent" value="withdraw" />
         <label class="flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" name="confirm" value="yes" class="mt-1" />
-          <span>Delete my account and the saved rank result.</span>
+          <span>Delete my account, the saved rank result, and the choice list.</span>
         </label>
         <button type="submit" class="h-11 rounded-full border border-red-300 px-5 text-sm font-semibold text-red-700 hover:bg-red-50">Withdraw consent</button>
       </form>

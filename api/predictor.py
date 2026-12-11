@@ -9,6 +9,8 @@ PREDICTION = Path(__file__).resolve().parents[1] / "prediction"
 if str(PREDICTION) not in sys.path:
     sys.path.insert(0, str(PREDICTION))
 
+from api.catalogue import photo_url
+from api.format import clean, rating_value
 from institutes import HOME_STATES
 from match import family_counts, predict, shortlist
 from predict import CATEGORIES, load_csab, load_seats
@@ -155,7 +157,8 @@ def college_index(connection):
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            SELECT c.slug, c.name, f.nirf_rank, f.fee_range
+            SELECT c.slug, c.name, c.city, c.type, c.rating, c.image_path, c.image_url,
+                   f.nirf_rank, f.fee_range
             FROM colleges c
             LEFT JOIN engineering_facts f ON f.college_slug = c.slug
             WHERE c.is_active IS TRUE
@@ -212,6 +215,30 @@ def extra_is_harmless(extra):
     return all(token in GENERIC_EXTRA or (token.isalpha() and 2 <= len(token) <= 8) for token in extra)
 
 
+def blank_college():
+    return {
+        "slug": None,
+        "nirf": None,
+        "fee": None,
+        "city": None,
+        "ownership": None,
+        "rating": None,
+        "image": None,
+    }
+
+
+def college_card(row):
+    return {
+        "slug": row["slug"],
+        "nirf": row["nirf_rank"],
+        "fee": row["fee_range"],
+        "city": clean(row["city"]),
+        "ownership": clean(row["type"]),
+        "rating": rating_value(row["rating"]),
+        "image": photo_url(row["slug"], row["image_path"], row["image_url"]),
+    }
+
+
 def linked_college(index, postings, institute):
     key = name_key(institute)
     chosen = choose_college(index.get(key) or [])
@@ -227,12 +254,8 @@ def linked_college(index, postings, institute):
         if len(hits) == 1:
             chosen = hits[0]
     if chosen is None:
-        return {"slug": None, "nirf": None, "fee": None}
-    return {
-        "slug": chosen["slug"],
-        "nirf": chosen["nirf_rank"],
-        "fee": chosen["fee_range"],
-    }
+        return blank_college()
+    return college_card(chosen)
 
 
 def present_rows(rows, index, postings):
@@ -255,6 +278,10 @@ def present_rows(rows, index, postings):
                 "chance": CHANCE_LABEL.get(row["chance"], row["chance"]),
                 "nirf": college["nirf"],
                 "fee": college["fee"],
+                "city": college["city"],
+                "ownership": college["ownership"],
+                "rating": college["rating"],
+                "image": college["image"],
             }
         )
     return shown

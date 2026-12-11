@@ -225,6 +225,10 @@ export interface PredictRow {
   chance: string;
   nirf: number | null;
   fee: string | null;
+  city: string | null;
+  ownership: string | null;
+  rating: number | null;
+  image: string | null;
 }
 
 export interface PredictSection {

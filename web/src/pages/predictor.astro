@@ -5,6 +5,7 @@ import Pager from '../components/Pager.astro';
 import { accountToken, saveAccount } from '../lib/account';
 import { adminFetch } from '../lib/admin';
 import { ApiError, getPrediction } from '../lib/api';
+import { changeChoices, choiceFromForm, readChoices, writeChoices, type SavedChoice } from '../lib/choices';
 import { prettyPhone } from '../lib/whatsapp';
 import { requestedPage } from '../lib/paging';
 import type { PredictPayload, PredictRow } from '../lib/types';
@@ -44,10 +45,27 @@ let gateError = '';
 let gateStep = params.get('step') === 'code' ? 'code' : 'details';
 let gateName = params.get('person') || '';
 let gatePhone = params.get('phone') || '';
+let choiceNote = '';
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const intent = String(form.get('intent') || '');
+  if (intent.startsWith('choice-')) {
+    const token = accountToken(Astro.cookies);
+    const back = Astro.url.pathname + Astro.url.search;
+    if (!token) return Astro.redirect(`/login?next=${encodeURIComponent(back)}`);
+    try {
+      const current = await readChoices(token);
+      const changed = changeChoices(current.choices, intent, choiceFromForm(form));
+      if (changed.error) choiceNote = changed.error;
+      else {
+        await writeChoices(token, changed.choices);
+        return Astro.redirect(back);
+      }
+    } catch (err) {
+      choiceNote = err instanceof ApiError ? err.message : 'The choice list could not be saved.';
+    }
+  } else {
   const next = rankQuery(form);
   gateName = String(form.get('person') || '').trim();
   gatePhone = String(form.get('phone') || '').trim();
@@ -72,6 +90,7 @@ if (Astro.request.method === 'POST') {
     gateError = err instanceof ApiError ? err.message : 'The WhatsApp code could not be sent.';
     gateStep = intent === 'code' ? 'code' : 'details';
   }
+  }
 }
 
 let payload: PredictPayload | null = null;
@@ -87,6 +106,15 @@ try {
 const options = payload?.options;
 const result = payload?.result;
 const account = accountToken(Astro.cookies);
+let choices: SavedChoice[] = [];
+if (account) {
+  try {
+    choices = (await readChoices(account)).choices;
+  } catch {
+    choices = [];
+  }
+}
+const choicePlace = new Map(choices.map((item) => [item.seatKey, item.position]));
 const showColleges = Boolean(account && result && genderChosen && !error && examChoice);
 const askIdentity = Boolean(!account && result && genderChosen && !error && examChoice);
 let kept = '';
@@ -136,17 +164,23 @@ function seatKey(college: string, seat: PredictRow) {
 }
 
 function collegesOnPage(rows: PredictRow[]) {
-  const groups: Array<{ college: string; slug: string | null; nirf: number | null; fee: string | null; seats: PredictRow[] }> = [];
+  const groups: Array<{ college: string; slug: string | null; nirf: number | null; fee: string | null; city: string | null; ownership: string | null; rating: number | null; image: string | null; seats: PredictRow[] }> = [];
   const seen = new Map<string, number>();
   for (const row of rows) {
     const key = row.college;
     const found = seen.get(key);
     if (found === undefined) {
       seen.set(key, groups.length);
-      groups.push({ college: row.college, slug: row.slug, nirf: row.nirf, fee: row.fee, seats: [row] });
+      groups.push({ college: row.college, slug: row.slug, nirf: row.nirf, fee: row.fee, city: row.city, ownership: row.ownership, rating: row.rating, image: row.image, seats: [row] });
     } else {
       const group = groups[found];
-      if (!group.slug && row.slug) group.slug = row.slug;
+      if (!group.slug && row.slug) {
+        group.slug = row.slug;
+        group.city = row.city;
+        group.ownership = row.ownership;
+        group.rating = row.rating;
+        group.image = row.image;
+      }
       group.seats.push(row);
     }
   }
@@ -418,13 +452,69 @@ function branchHref(name: string) {
                 <p data-hidden-label>Branches are hidden from this list.</p>
                 <button type="button" data-show-hidden class="font-semibold text-orange-600">Show them</button>
               </div>
+              <section class="mt-4 rounded-2xl border border-slate-200 bg-white p-4">
+                <div class="flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <h2 class="text-base font-bold text-slate-900">My choices</h2>
+                    <p class="mt-1 text-sm text-slate-600">The first seat is the one you want most. Saved {choices.length} of 40.</p>
+                  </div>
+                  <a href="/account" class="text-sm font-semibold text-orange-600">Open on my account</a>
+                </div>
+                {choiceNote && <p class="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{choiceNote}</p>}
+                {
+                  choices.length === 0 ? (
+                    <p class="mt-3 text-sm text-slate-600">No seat is saved yet. Use Save on a branch below.</p>
+                  ) : (
+                    <ol class="mt-3 space-y-2">
+                      {choices.map((choice, index) => (
+                        <li class="flex flex-col gap-2 rounded-xl bg-slate-50 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+                          <div class="min-w-0">
+                            <p class="text-sm font-semibold text-slate-900">{index + 1}. {choice.slug ? <a href={`/colleges/${encodeURIComponent(choice.slug)}`} class="hover:text-orange-600">{choice.college}</a> : choice.college}</p>
+                            <p class="text-xs text-slate-600">{choice.branch}{choice.chance ? ` · ${choice.chance}` : ''}{choice.closingRank ? ` · Closing ${number.format(choice.closingRank)}` : ''}</p>
+                          </div>
+                          <div class="flex gap-3 text-xs font-semibold text-slate-500">
+                            {index > 0 && (
+                              <form method="post">
+                                <input type="hidden" name="intent" value="choice-up" />
+                                <input type="hidden" name="seat_key" value={choice.seatKey} />
+                                <button type="submit" class="hover:text-slate-900">Move up</button>
+                              </form>
+                            )}
+                            {index < choices.length - 1 && (
+                              <form method="post">
+                                <input type="hidden" name="intent" value="choice-down" />
+                                <input type="hidden" name="seat_key" value={choice.seatKey} />
+                                <button type="submit" class="hover:text-slate-900">Move down</button>
+                              </form>
+                            )}
+                            <form method="post">
+                              <input type="hidden" name="intent" value="choice-remove" />
+                              <input type="hidden" name="seat_key" value={choice.seatKey} />
+                              <button type="submit" class="text-red-600 hover:text-red-800">Remove</button>
+                            </form>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  )
+                }
+              </section>
               {
                 section.rows.length === 0 ? (
                   <p class="mt-4 rounded-2xl border border-slate-200 bg-white px-4 py-8 text-sm text-slate-600">No seat in this list matches these choices.</p>
                 ) : (
                   <div class="mt-4 space-y-3">
                     {collegesOnPage(section.rows).map((college) => (
-                      <article data-college class="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4">
+                      <article data-college class="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                        {
+                          college.image && (
+                            <div class="relative aspect-[16/10] bg-slate-100">
+                              <img src={college.image} alt="" class="h-full w-full object-cover" loading="lazy" onerror="this.parentElement?.remove()" />
+                              {college.ownership && <span class="absolute left-3 top-3 rounded-full bg-slate-900/75 px-2.5 py-0.5 text-xs font-semibold text-white">{college.ownership}</span>}
+                            </div>
+                          )
+                        }
+                        <div class="p-4">
                         <div class="flex flex-wrap items-center gap-2">
                           {
                             college.slug ? (
@@ -436,15 +526,12 @@ function branchHref(name: string) {
                           <span data-best class:list={['rounded-full px-2 py-0.5 text-xs font-semibold', college.seats[0].chance === 'Safer' ? 'bg-green-100 text-green-800' : college.seats[0].chance === 'Possible' ? 'bg-orange-100 text-orange-800' : 'bg-slate-100 text-slate-600']}>{college.seats[0].chance}</span>
                           <span data-branch-count class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">{college.seats.length} {college.seats.length === 1 ? 'branch' : 'branches'}</span>
                         </div>
-                        {
-                          (college.nirf || college.fee) && (
-                            <p class="mt-1 break-words text-sm text-slate-600">
-                              {college.nirf ? `NIRF ${college.nirf}` : ''}
-                              {college.nirf && college.fee ? ' · ' : ''}
-                              {college.fee ? `Fees ${college.fee}` : ''}
-                            </p>
-                          )
-                        }
+                        <p class="mt-1 break-words text-sm text-slate-600">
+                          {[college.city, college.seats[0].state].filter(Boolean).join(', ')}
+                          {college.fee ? ` · ${college.fee}` : ''}
+                          {college.rating != null ? ` · Rating ${college.rating.toFixed(1)}` : ''}
+                          {college.nirf ? ` · NIRF ${college.nirf}` : ''}
+                        </p>
                         <div class="mt-3 space-y-2">
                           {college.seats.map((seat) => (
                             <div data-seat={seatKey(college.college, seat)} data-chance={seat.chance} class:list={['flex min-w-0 flex-col gap-2 rounded-xl px-3 py-2 sm:flex-row sm:items-center sm:justify-between', seat.chance === 'Safer' ? 'bg-green-50' : seat.chance === 'Possible' ? 'bg-orange-50' : 'bg-slate-50']}>
@@ -467,10 +554,33 @@ function branchHref(name: string) {
                                     {seat.openingRank ? `Opening ${number.format(seat.openingRank)} · ` : ''}Closing {number.format(seat.closingRank)}
                                   </p>
                                 </div>
-                                <button type="button" data-hide={seatKey(college.college, seat)} class="text-xs font-semibold text-slate-400 hover:text-slate-700">Hide</button>
+                                <div class="flex flex-col items-end gap-1">
+                                  {
+                                    choicePlace.has(seatKey(college.college, seat)) ? (
+                                      <p class="text-xs font-semibold text-green-700">Choice {choicePlace.get(seatKey(college.college, seat))}</p>
+                                    ) : (
+                                      <form method="post">
+                                        <input type="hidden" name="intent" value="choice-add" />
+                                        <input type="hidden" name="seat_key" value={seatKey(college.college, seat)} />
+                                        <input type="hidden" name="college" value={college.college} />
+                                        <input type="hidden" name="slug" value={college.slug || ''} />
+                                        <input type="hidden" name="branch" value={seat.branch} />
+                                        <input type="hidden" name="quota" value={seat.quota} />
+                                        <input type="hidden" name="round_name" value={seat.roundName} />
+                                        <input type="hidden" name="gender" value={seat.gender} />
+                                        <input type="hidden" name="opening_rank" value={seat.openingRank ?? ''} />
+                                        <input type="hidden" name="closing_rank" value={seat.closingRank} />
+                                        <input type="hidden" name="chance" value={seat.chance} />
+                                        <button type="submit" class="text-xs font-semibold text-orange-600 hover:text-orange-700">Save</button>
+                                      </form>
+                                    )
+                                  }
+                                  <button type="button" data-hide={seatKey(college.college, seat)} class="text-xs font-semibold text-slate-400 hover:text-slate-700">Hide</button>
+                                </div>
                               </div>
                             </div>
                           ))}
+                        </div>
                         </div>
                       </article>
                     ))}

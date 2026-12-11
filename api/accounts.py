@@ -286,6 +286,24 @@ CREATE TABLE IF NOT EXISTS account_predictions (
     updated_at timestamptz NOT NULL DEFAULT now()
 )
 """
+CHOICES_SQL = """
+CREATE TABLE IF NOT EXISTS account_choices (
+    account_id bigint NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    position smallint NOT NULL,
+    seat_key text NOT NULL,
+    college text NOT NULL,
+    slug text NOT NULL DEFAULT '',
+    branch text NOT NULL,
+    quota text NOT NULL DEFAULT '',
+    round_name text NOT NULL DEFAULT '',
+    gender text NOT NULL DEFAULT '',
+    opening_rank integer,
+    closing_rank integer,
+    chance text NOT NULL DEFAULT '',
+    PRIMARY KEY (account_id, seat_key)
+)
+"""
+CHOICE_LIMIT = 40
 CATEGORY_LABELS = {
     "OPEN": "General",
     "EWS": "EWS",
@@ -299,6 +317,7 @@ def _ensure_predictions(db):
     _accounts_ready(db)
     with db.cursor() as cursor:
         cursor.execute(PREDICTION_SQL)
+        cursor.execute(CHOICES_SQL)
     db.commit()
 
 
@@ -428,6 +447,116 @@ def save_prediction(body: dict, account=Depends(current_account), db=Depends(con
         )
     db.commit()
     return {"ok": True}
+
+
+def _whole_number(value):
+    if value is None or value == "":
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _clip(value, limit):
+    return str(value or "").strip()[:limit]
+
+
+def _clean_choice(item, position):
+    if not isinstance(item, dict):
+        raise HTTPException(status_code=400, detail="Each choice needs a college and a branch.")
+    college = _clip(item.get("college"), 300)
+    branch = _clip(item.get("branch"), 300)
+    seat_key = _clip(item.get("seatKey"), 400)
+    if not college or not branch or not seat_key:
+        raise HTTPException(status_code=400, detail="Each choice needs a college and a branch.")
+    return {
+        "position": position,
+        "seat_key": seat_key,
+        "college": college,
+        "slug": _clip(item.get("slug"), 200),
+        "branch": branch,
+        "quota": _clip(item.get("quota"), 80),
+        "round_name": _clip(item.get("roundName"), 40),
+        "gender": _clip(item.get("gender"), 40),
+        "opening_rank": _whole_number(item.get("openingRank")),
+        "closing_rank": _whole_number(item.get("closingRank")),
+        "chance": _clip(item.get("chance"), 20),
+    }
+
+
+def _choice_public(row):
+    return {
+        "position": row["position"],
+        "seatKey": row["seat_key"],
+        "college": row["college"],
+        "slug": row["slug"] or None,
+        "branch": row["branch"],
+        "quota": row["quota"],
+        "roundName": row["round_name"],
+        "gender": row["gender"],
+        "openingRank": row["opening_rank"],
+        "closingRank": row["closing_rank"],
+        "chance": row["chance"],
+    }
+
+
+@router.get("/choices")
+def read_choices(account=Depends(current_account), db=Depends(connection)):
+    _ensure_predictions(db)
+    with db.cursor() as cursor:
+        cursor.execute(
+            "SELECT * FROM account_choices WHERE account_id = %s ORDER BY position, seat_key",
+            (account["id"],),
+        )
+        rows = cursor.fetchall()
+    return {"choices": [_choice_public(row) for row in rows], "limit": CHOICE_LIMIT}
+
+
+@router.put("/choices")
+def save_choices(body: dict, account=Depends(current_account), db=Depends(connection)):
+    _ensure_predictions(db)
+    items = body.get("choices")
+    if not isinstance(items, list):
+        raise HTTPException(status_code=400, detail="Send the choice list.")
+    if len(items) > CHOICE_LIMIT:
+        raise HTTPException(status_code=400, detail="A choice list can hold 40 seats.")
+    cleaned = []
+    seen = set()
+    for item in items:
+        choice = _clean_choice(item, len(cleaned) + 1)
+        if choice["seat_key"] in seen:
+            continue
+        seen.add(choice["seat_key"])
+        cleaned.append(choice)
+    with db.cursor() as cursor:
+        cursor.execute("DELETE FROM account_choices WHERE account_id = %s", (account["id"],))
+        for choice in cleaned:
+            cursor.execute(
+                """
+                INSERT INTO account_choices (
+                    account_id, position, seat_key, college, slug, branch, quota,
+                    round_name, gender, opening_rank, closing_rank, chance
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    account["id"],
+                    choice["position"],
+                    choice["seat_key"],
+                    choice["college"],
+                    choice["slug"],
+                    choice["branch"],
+                    choice["quota"],
+                    choice["round_name"],
+                    choice["gender"],
+                    choice["opening_rank"],
+                    choice["closing_rank"],
+                    choice["chance"],
+                ),
+            )
+    db.commit()
+    return {"ok": True, "count": len(cleaned)}
 
 
 @router.delete("")

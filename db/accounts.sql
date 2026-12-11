@@ -32,6 +32,22 @@ CREATE TABLE IF NOT EXISTS account_predictions (
     updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS account_choices (
+    account_id bigint NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    position smallint NOT NULL,
+    seat_key text NOT NULL,
+    college text NOT NULL,
+    slug text NOT NULL DEFAULT '',
+    branch text NOT NULL,
+    quota text NOT NULL DEFAULT '',
+    round_name text NOT NULL DEFAULT '',
+    gender text NOT NULL DEFAULT '',
+    opening_rank integer,
+    closing_rank integer,
+    chance text NOT NULL DEFAULT '',
+    PRIMARY KEY (account_id, seat_key)
+);
+
 ALTER TABLE staff ADD COLUMN IF NOT EXISTS phone text NOT NULL DEFAULT '';
 
 CREATE UNIQUE INDEX IF NOT EXISTS staff_phone_idx ON staff (phone) WHERE phone <> '';
