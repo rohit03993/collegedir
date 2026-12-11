@@ -252,17 +252,94 @@ def _template_body(components):
     return ""
 
 
-def remember(db, phone, direction, kind, body, template_name="", message_id="", status=""):
+CONTACTS_SQL = """
+CREATE TABLE IF NOT EXISTS whatsapp_contacts (
+    phone text PRIMARY KEY,
+    name text NOT NULL DEFAULT '',
+    updated_at timestamptz NOT NULL DEFAULT now()
+)
+"""
+
+
+def _ensure_contacts(db):
+    if _table_ready(db, "whatsapp_contacts"):
+        return
+    with db.cursor() as cursor:
+        cursor.execute(CONTACTS_SQL)
+
+
+def remember(db, phone, direction, kind, body, template_name="", message_id="", status="", sent_at=None):
     if not _table_ready(db, "whatsapp_messages"):
         return
+    message_id = message_id[:160]
+    with db.cursor() as cursor:
+        if message_id:
+            cursor.execute("SELECT 1 FROM whatsapp_messages WHERE message_id = %s LIMIT 1", (message_id,))
+            if cursor.fetchone():
+                return
+        if sent_at is None:
+            cursor.execute(
+                """
+                INSERT INTO whatsapp_messages (phone, direction, kind, body, template_name, message_id, status)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """,
+                (phone, direction, kind[:40], body[:1000], template_name[:80], message_id, status[:40]),
+            )
+        else:
+            cursor.execute(
+                """
+                INSERT INTO whatsapp_messages (phone, direction, kind, body, template_name, message_id, status, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (phone, direction, kind[:40], body[:1000], template_name[:80], message_id, status[:40], sent_at),
+            )
+
+
+def _sent_at(message):
+    raw = str((message or {}).get("timestamp") or "").strip()
+    if not raw.isdigit():
+        return None
+    try:
+        return datetime.fromtimestamp(int(raw), timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def _save_contact(db, phone, name):
+    phone = indian_mobile(phone)
+    name = str(name or "").strip()[:80]
+    if phone is None or not name:
+        return
+    _ensure_contacts(db)
     with db.cursor() as cursor:
         cursor.execute(
             """
-            INSERT INTO whatsapp_messages (phone, direction, kind, body, template_name, message_id, status)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO whatsapp_contacts (phone, name)
+            VALUES (%s, %s)
+            ON CONFLICT (phone) DO UPDATE
+            SET name = EXCLUDED.name, updated_at = now()
             """,
-            (phone, direction, kind[:40], body[:1000], template_name[:80], message_id[:160], status[:40]),
+            (phone, name),
         )
+
+
+def _store_chat_message(db, message, phone, direction):
+    if not isinstance(message, dict):
+        return
+    phone = indian_mobile(phone)
+    if phone is None:
+        return
+    kind, text = inbound_preview(message)
+    remember(
+        db,
+        phone,
+        direction,
+        kind,
+        text,
+        message_id=str(message.get("id") or ""),
+        status="received" if direction == "in" else "sent",
+        sent_at=_sent_at(message),
+    )
 
 
 def inbound_preview(message):
@@ -637,6 +714,9 @@ def read_inbox(phone: str = Query(default=""), staff=Depends(require_admin), db=
     names = {}
     templates = []
     with db.cursor() as cursor:
+        if _table_ready(db, "accounts"):
+            cursor.execute("SELECT phone, name FROM accounts WHERE name <> ''")
+            names = {row["phone"]: row["name"] for row in cursor.fetchall()}
         if _table_ready(db, "whatsapp_list_members"):
             cursor.execute(
                 """
@@ -646,7 +726,10 @@ def read_inbox(phone: str = Query(default=""), staff=Depends(require_admin), db=
                 ORDER BY phone, id DESC
                 """
             )
-            names = {row["phone"]: row["name"] for row in cursor.fetchall()}
+            names.update({row["phone"]: row["name"] for row in cursor.fetchall()})
+        if _table_ready(db, "whatsapp_contacts"):
+            cursor.execute("SELECT phone, name FROM whatsapp_contacts WHERE name <> ''")
+            names.update({row["phone"]: row["name"] for row in cursor.fetchall()})
         if _table_ready(db, "whatsapp_templates"):
             cursor.execute(
                 """
@@ -885,12 +968,30 @@ async def receive_webhook(request: Request, db=Depends(connection)):
                                 """,
                                 (delivery[:40], error_text[:300], error_text[:300], message_id),
                             )
+            for contact in value.get("contacts") or []:
+                if isinstance(contact, dict):
+                    profile = contact.get("profile") if isinstance(contact.get("profile"), dict) else {}
+                    _save_contact(db, contact.get("wa_id"), profile.get("name"))
             for item in value.get("messages") or []:
-                phone = indian_mobile(item.get("from"))
-                if phone is None:
+                if isinstance(item, dict):
+                    _store_chat_message(db, item, item.get("from"), "in")
+            for item in value.get("message_echoes") or []:
+                if isinstance(item, dict):
+                    _store_chat_message(db, item, item.get("to"), "out")
+            for block in value.get("history") or []:
+                if not isinstance(block, dict):
                     continue
-                kind, text = inbound_preview(item)
-                remember(db, phone, "in", kind, text, "", str(item.get("id") or ""), "received")
+                for thread in block.get("threads") or []:
+                    if not isinstance(thread, dict):
+                        continue
+                    customer = indian_mobile(thread.get("id"))
+                    if customer is None:
+                        continue
+                    for item in thread.get("messages") or []:
+                        if not isinstance(item, dict):
+                            continue
+                        sender = indian_mobile(item.get("from"))
+                        _store_chat_message(db, item, customer, "in" if sender == customer else "out")
     db.commit()
     return {"ok": True}
 

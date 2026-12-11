@@ -108,7 +108,7 @@ function mark(status: string) {
       {error && <p class="px-4 py-2 text-sm text-red-700">{error}</p>}
       <ul class="min-h-0 flex-1 overflow-y-auto">
         {threads.length === 0 ? (
-          <li class="px-4 py-8 text-sm text-[#667781]">No chats yet. They appear after someone messages this number, or after you send a template.</li>
+          <li class="px-4 py-8 text-sm text-[#667781]">No chats yet. A chat appears when someone messages this number, when you reply from here, or when a reply is sent from the WhatsApp app.</li>
         ) : threads.map((thread) => (
           <li data-chat={`${thread.name} ${thread.phone}`.toLowerCase()}>
             <a href={`?phone=${encodeURIComponent(thread.phone)}`} class:list={['flex items-center gap-3 px-3 py-3 hover:bg-[#f5f6f6]', selected === thread.phone && 'bg-[#f0f2f5]']}>

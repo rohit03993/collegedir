@@ -25,5 +25,11 @@ CREATE TABLE IF NOT EXISTS whatsapp_messages (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS whatsapp_contacts (
+    phone text PRIMARY KEY,
+    name text NOT NULL DEFAULT '',
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE INDEX IF NOT EXISTS whatsapp_messages_phone_idx ON whatsapp_messages (phone, created_at);
 CREATE INDEX IF NOT EXISTS whatsapp_messages_meta_idx ON whatsapp_messages (message_id);
